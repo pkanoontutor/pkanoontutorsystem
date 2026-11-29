@@ -2630,6 +2630,7 @@ class WeeklyTestScore(models.Model):
         GOOD = "good", "ดี"
         GREAT = "great", "ดีมาก"
         FULL = "full", "เต็ม"
+        FULL_PLUS = "full_plus", "เต็มมากๆ"
 
     class AttendanceStatus(models.TextChoices):
         PRESENT = Attendance.Status.PRESENT, "มา"

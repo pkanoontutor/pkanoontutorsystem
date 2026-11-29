@@ -7634,6 +7634,7 @@ def new_student_payment_notice_unmark_sent(request: HttpRequest, pk: int) -> Htt
 # ✅ Weekly Small Test Module (Test ย่อยรายสัปดาห์)
 # =========================================================
 WEEKLY_TEST_RESULT_ORDER = [
+    WeeklyTestScore.Result.FULL_PLUS,
     WeeklyTestScore.Result.FULL,
     WeeklyTestScore.Result.GREAT,
     WeeklyTestScore.Result.GOOD,
@@ -7642,6 +7643,7 @@ WEEKLY_TEST_RESULT_ORDER = [
 ]
 
 WEEKLY_TEST_RESULT_META = {
+    WeeklyTestScore.Result.FULL_PLUS: {"label": "เต็มมากๆ", "rank": -1, "class": "score-fullplus"},
     WeeklyTestScore.Result.FULL: {"label": "เต็ม", "rank": 0, "class": "score-full"},
     WeeklyTestScore.Result.GREAT: {"label": "ดีมาก", "rank": 1, "class": "score-great"},
     WeeklyTestScore.Result.GOOD: {"label": "ดี", "rank": 2, "class": "score-good"},

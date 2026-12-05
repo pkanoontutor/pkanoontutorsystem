@@ -237,13 +237,12 @@
             <th class="num">ชม.สอน</th>
             <th class="num">ชม.แหว่ง</th>
             <th class="num">ค่าแหว่ง</th>
-            <th class="num">เรทพิเศษ<br>325</th>
-            <th class="num">ห้อง 350</th>
             <th class="num">เรท/ชม.<br><small style="font-weight:600;opacity:.7;">(แก้ไขได้)</small></th>
             <th class="num">ชม.ออนไลน์<br><small style="font-weight:600;opacity:.7;">(กรอกเอง)</small></th>
             <th class="num">เรทออนไลน์/ชม.<br><small style="font-weight:600;opacity:.7;">(แก้ไขได้)</small></th>
             <th class="num">ค่าเดินทาง<br><small style="font-weight:600;opacity:.7;">(แก้ไขได้)</small></th>
             <th class="num">หักภาษี<br>3%</th>
+            <th class="num">ยอดรวม</th>
           </tr>
         </thead>
         <tbody>
@@ -256,20 +255,11 @@
               </td>
               <td class="num">{{ r.taught_hours }}</td>
               <td class="num">{{ r.gap_hours }}</td>
-              <td class="num">{{ r.gap_fee|intcomma }}</td>
-              <td class="num">
-                <input type="checkbox" class="chk js-special" name="special_{{ r.tutor.id }}" value="yes"
-                       {% if r.special_rate_325 %}checked{% endif %}>
-              </td>
-              <td class="num">
-                <input type="checkbox" class="chk js-special350" name="special350_{{ r.tutor.id }}" value="yes"
-                       {% if r.special_rate_350 %}checked{% endif %}
-                       title="{% if r.taught_grades %}สอน {{ r.taught_grades }}{% endif %}">
-              </td>
+              <td class="num"><input type="number" step="1" min="0" class="js-gap-input" name="gap_fee_{{ r.tutor.id }}"
+                       value="{{ r.gap_fee|floatformat:'-2' }}" style="width:64px;text-align:right;"></td>
               <td class="num">
                 <input type="number" step="0.01" min="0" class="js-rate-input" name="rate_override_{{ r.tutor.id }}"
-                       placeholder="{{ r.default_hourly_rate|floatformat:0 }}"
-                       {% if r.hourly_rate_override is not None %}value="{{ r.hourly_rate_override|floatformat:2 }}"{% endif %}
+                       placeholder="{{ r.default_hourly_rate|floatformat:0 }}" value="{{ r.hourly_rate|floatformat:'-2' }}"
                        style="width:74px;text-align:right;">
               </td>
               <td class="num">
@@ -280,29 +270,25 @@
               </td>
               <td class="num">
                 <input type="number" step="0.01" min="0" class="js-online-rate-input" name="online_rate_override_{{ r.tutor.id }}"
-                       placeholder="{{ r.default_online_rate|floatformat:0 }}"
-                       {% if r.online_rate_override is not None %}value="{{ r.online_rate_override|floatformat:2 }}"{% endif %}
+                       placeholder="{{ r.default_online_rate|floatformat:0 }}" value="{{ r.online_rate|floatformat:'-2' }}"
                        style="width:74px;text-align:right;">
               </td>
               <td class="num">
                 <input type="number" step="0.01" min="0" class="js-travel-input" name="travel_override_{{ r.tutor.id }}"
-                       placeholder="{{ r.default_travel_fee|floatformat:0 }}"
-                       {% if r.travel_fee_override is not None %}value="{{ r.travel_fee_override|floatformat:2 }}"{% endif %}
+                       placeholder="{{ r.default_travel_fee|floatformat:0 }}" value="{{ r.travel_fee|floatformat:'-2' }}"
                        style="width:74px;text-align:right;">
               </td>
-              <td class="num"><input type="checkbox" class="chk" name="wht_{{ r.tutor.id }}" value="yes" {% if r.withhold_3 %}checked{% endif %} title="หักภาษี ณ ที่จ่าย 3%"></td>
+              <td class="num"><input type="checkbox" class="chk js-wht" name="wht_{{ r.tutor.id }}" value="yes" {% if r.withhold_3 %}checked{% endif %} title="หักภาษี ณ ที่จ่าย 3%"></td>
+              <td class="num"><b class="js-row-total">-</b></td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
       </div>
       <p class="sub" style="margin-top:8px;">
-        เรทพิเศษ 325 บาท/ชม. จะมีผลเมื่อสอนตั้งแต่ 4 ชม.ขึ้นไป (ต่ำกว่านั้นใช้เรทปกติ 550/350 ตามชั่วโมง)<br>
-        ห้อง 350 = จ่าย 350 บาท/ชม. คงที่ทุกช่วงชั่วโมง (ติ๊กเองเมื่อต้องการ)<br>
-        <b>หักภาษี 3%</b> ติ๊กมาตามค่าเริ่มต้นของติวเตอร์แต่ละคน (ตั้งได้ที่หน้าออกเอกสารทางการ) · ยอดโอนสุทธิ = ยอดรวม − 3%<br>
-        <b>เรท/ชม.</b> และ <b>ค่าเดินทาง</b> ช่องว่าง = ใช้ค่าเริ่มต้นตามชั่วโมงสอน (เลขจาง ๆ ที่เห็นในช่อง) · กรอกตัวเลขเพื่อ override เฉพาะติวเตอร์คนนั้น
-        · ลบตัวเลขออกให้ว่างเพื่อกลับไปใช้ค่าเริ่มต้นอีกครั้ง<br>
-        <b>ชม.ออนไลน์</b> ตารางสอนนับเฉพาะ onsite จึงต้องกรอกชั่วโมงออนไลน์เอง · <b>เรทออนไลน์/ชม.</b> ว่าง = ใช้ 300 บาท/ชม.
+        เรท/ชม. ค่าเดินทาง และเรทออนไลน์ ดึงมาจาก <a href="/tutor-rates/" target="_blank">โปรไฟล์ติวเตอร์</a> ตามจำนวนชม.ที่สอนวันนี้ — แก้ตัวเลขได้ทุกช่อง
+        · <b>ยอดที่เห็นตอนกดส่ง = ยอดที่บันทึกจ่ายจริง</b> (ระบบไม่คำนวณหรือเทียบใหม่)<br>
+        <b>ชม.ออนไลน์</b> ตารางสอนนับเฉพาะ onsite จึงต้องกรอกเอง · <b>หักภาษี 3%</b> ติ๊กเฉพาะคนที่ต้องหัก (ยอดรวมในตารางเป็นก่อนหักภาษี)
       </p>
       <div class="pay-actions">
         <button class="btn soft" type="button" onclick="closePay()">ยกเลิก</button>
@@ -316,7 +302,7 @@
     <form class="pay-modal" method="post" action="/teaching-schedule/image/{{ schedule.id }}/send-online-payroll/">
       {% csrf_token %}
       <h3>💻 ส่งค่าติวเตอร์ตารางออนไลน์</h3>
-      <p class="sub">ค่าสอนออนไลน์ของสัปดาห์ก่อนหน้า จ่ายรวมในวีคนี้ (ลงวันที่ {{ schedule.date|date:"d/m/Y" }}) · ชม.ละ 300 · ไม่มีค่าเดินทาง · ส่งซ้ำได้ (ทับเฉพาะยอดออนไลน์)</p>
+      <p class="sub">ค่าสอนออนไลน์ของสัปดาห์ก่อนหน้า จ่ายรวมในวีคนี้ (ลงวันที่ {{ schedule.date|date:"d/m/Y" }}) · เรทจากโปรไฟล์ติวเตอร์ แก้ได้ · ไม่มีค่าเดินทาง · ส่งซ้ำได้ (ทับเฉพาะยอดออนไลน์) · ยอดที่ส่ง = ยอดที่จ่ายจริง</p>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
         <span style="font-size:13px;font-weight:600;">สัปดาห์ออนไลน์:</span>
         <select onchange="location.href='?{% if version == 'tutor' %}v=tutor&{% endif %}online='+this.value+'#online'" style="font-family:inherit;padding:7px 10px;border-radius:10px;border:1px solid #cbd5e1;">
@@ -337,7 +323,7 @@
                 <td style="font-size:12.5px;">{{ r.subjects|join:", "|default:"-" }}{% if r.test %} <span class="exist-tag">เฉลยเทส +{{ r.test|floatformat:"-2" }} ชม.</span>{% endif %}</td>
                 <td class="num">{{ r.hours|floatformat:"-2" }}</td>
                 <td class="num"><input type="number" step="0.01" min="0" name="online_rate_{{ r.tutor.id }}" data-hours="{{ r.hours }}" class="js-online-rate"
-                       placeholder="300" {% if r.rate_override is not None %}value="{{ r.rate_override|floatformat:'-2' }}"{% endif %} style="width:70px;text-align:right;"></td>
+                       placeholder="{{ r.default_rate|floatformat:'-2' }}" value="{{ r.rate|floatformat:'-2' }}" style="width:70px;text-align:right;"></td>
                 <td class="num js-online-amount">{{ r.amount|floatformat:0|intcomma }}</td>
                 <td class="num"><input type="checkbox" class="chk" name="online_wht_{{ r.tutor.id }}" value="yes" {% if r.withhold_3 %}checked{% endif %}></td>
               </tr>
@@ -361,7 +347,7 @@
       inp.addEventListener("input", function(){
         var sum = 0;
         document.querySelectorAll(".js-online-rate").forEach(function(i){
-          var amt = parseFloat(i.dataset.hours || "0") * (i.value === "" ? 300 : parseFloat(i.value) || 0);
+          var amt = parseFloat(i.dataset.hours || "0") * (i.value === "" ? (parseFloat(i.placeholder) || 0) : parseFloat(i.value) || 0);
           i.closest("tr").querySelector(".js-online-amount").textContent = Math.round(amt).toLocaleString();
           sum += amt;
         });
@@ -439,8 +425,15 @@
         !!(s350 && s350.checked)
       );
     }
-    document.querySelectorAll(".js-special, .js-special350").forEach(function(box){
-      box.addEventListener("change", function(){ syncRate(box.closest("tr")); });
+    // live per-row total: hours x rate + gap + travel + online hours x online rate
+    function rowTotal(tr){
+      var v = function(sel){ var i = tr.querySelector(sel); return i ? (parseFloat(i.value) || 0) : 0; };
+      var t = parseFloat(tr.dataset.hours || "0") * v(".js-rate-input") + v(".js-gap-input") + v(".js-travel-input")
+            + v(".js-online-hours-input") * v(".js-online-rate-input");
+      var out = tr.querySelector(".js-row-total"); if(out) out.textContent = Math.round(t).toLocaleString();
+    }
+    document.querySelectorAll("#payBg tbody tr").forEach(function(tr){
+      rowTotal(tr); tr.addEventListener("input", function(){ rowTotal(tr); });
     });
     document.addEventListener("keydown",function(e){if(e.key==="Escape")closePay();});
     var bg=document.getElementById("payBg");

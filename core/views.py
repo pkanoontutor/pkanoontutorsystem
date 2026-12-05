@@ -8487,7 +8487,9 @@ _ADMIN_TOOL_DEFAULTS = [
     ("private", "c-stone", "📄", "ออกเอกสารทางการ", "ใบสลิปค่าจ้างรายสัปดาห์ และหนังสือรับรองการหักภาษี ณ ที่จ่าย (50 ทวิ) ของติวเตอร์ พร้อมข้อมูลผู้ถูกหักภาษี", "/official-docs/"),
     ("private", "c-lilac", "💻", "ตารางเรียน Online", "สร้างปฏิทินตารางเรียนออนไลน์รายสัปดาห์เป็นรูป แล้วส่งค่าติวเตอร์ (ชม.ละ 300 + ติวเตอร์เฉลยเทส +2 ชม.) เข้าระบบรายรับรายจ่าย", "/online-schedule/"),
     ("private", "c-rose",  "🍬", "รายรับรายจ่ายร้านขนม", "บันทึกรับเงินสด · ซื้อสินค้า · นำเงินไปแลกเหรียญ ของร้านขนม แยกจากบัญชีโรงเรียน", "/snack-shop/"),
-    ("private", "c-teal",  "👩‍🏫", "ค่าสอนติวเตอร์", "โปรไฟล์ติวเตอร์แต่ละคน สอนกี่ชม. ได้กี่บาท เลือกเดือน/บางสัปดาห์/ช่วงวันที่ได้ พร้อมตรวจยอดที่คิดไม่ตรงเกณฑ์", "/tutor-pay/"),
+    ("private", "c-teal",  "👩‍🏫", "โปรไฟล์ติวเตอร์ / เรทค่าสอน", "ตารางเรทค่าสอนและค่าเดินทางตามช่วงชม. เรทออนไลน์ และข้อมูลบัญชีของติวเตอร์ทุกคนในหน้าเดียว", "/tutor-rates/"),
+    ("private", "c-sand",  "🧑‍💼", "ค่าจ้างแอดมินรายเดือน", "กรอกค่าจ้างประจำ ประจำพิเศษ ค่ารีวิว ค่าอื่นๆ รายเดือน ระบบหารจ่ายรายสัปดาห์ให้", "/admin-pay/"),
+    ("private", "c-sage",  "💸", "รายงานจ่ายเงินรายสัปดาห์", "สัปดาห์นี้ต้องจ่ายใคร เท่าไร ค่าอะไรบ้าง แจกแจงรายวัน Copy/Save รูปรายคน", "/pay-report/"),
     ("private", "c-sage",  "💰", "รายรับรายจ่าย", "บันทึกค่าใช้จ่าย ค่าติวเตอร์ และ Export Excel", "/school-finance/"),
     ("private", "c-clay",  "📊", "วิเคราะห์รายได้-ต้นทุน-กำไร", "ดูกำไรรายห้อง ปรับสมมติฐานค่าสอน/รายได้ต่อคนได้เอง ปันส่วน fixed cost หาจุดคุ้มทุน และจำลอง what-if", "/revenue-analysis/"),
     ("private", "c-rose",  "📌", "รายงานสมัคร/ทดลองเรียน", "ติดตามใบสมัคร จองทดลองเรียน และสถานะภายใน", "/admission-report/"),
@@ -11998,9 +12000,11 @@ def teaching_schedule_image(request: HttpRequest, pk: int) -> HttpResponse:
         for r in online_rows:
             pt = r["tutor"].payroll_tutor
             e = existing.get(pt.id) if pt else None
-            r["withhold_3"] = bool(e.withholding_3) if e is not None else bool(getattr(pt, "default_withhold_3", False))
-            r["rate_override"] = (e.online_hourly_rate_override if (e is not None and e.online_hourly_rate_override is not None
-                                  and e.online_hourly_rate_override != ONLINE_HOURLY_RATE) else None)
+            r["withhold_3"] = bool(e.withholding_3) if e is not None else False
+            r["default_rate"] = Decimal(pt.online_rate) if pt is not None else ONLINE_HOURLY_RATE
+            r["rate"] = (e.online_hourly_rate_override if (e is not None and e.online_teaching_hours
+                         and e.online_hourly_rate_override is not None) else r["default_rate"])
+            r["amount"] = r["hours"] * r["rate"]
 
     return render(request, "core/teaching_schedule_image.html", {
         "schedule": schedule,
@@ -12019,7 +12023,7 @@ def teaching_schedule_image(request: HttpRequest, pk: int) -> HttpResponse:
         "online_week": online_week,
         "online_week_label": _online_range_label(online_week) if online_week else "",
         "online_rows": online_rows,
-        "online_total": sum((r["amount"] for r in online_rows), Decimal("0")),
+        "online_total": sum((r["amount"] for r in online_rows), Decimal("0")),  # amounts use each tutor's rate
         "online_choices": [{"id": o.id, "label": _online_range_label(o)} for o in OnlineSchedule.objects.order_by("-start_date")[:20]],
         "online_sent": request.GET.get("online_sent") or "",
     })
@@ -12204,20 +12208,15 @@ def _schedule_tutor_day_summary(schedule) -> list:
             online_entry = entry
 
         payroll_tutor = tutor.payroll_tutor if tutor.payroll_tutor_id else by_name.get(tutor.name.strip())
-        # An entry saved earlier wins, so re-opening the popup shows what was
-        # actually sent rather than resetting to the tutor's default.
-        if entry is not None:
-            special = bool(entry.special_rate_325)
-        else:
-            special = bool(getattr(payroll_tutor, "default_special_rate_325", False))
-
-        # The flat-350 box is never pre-ticked any more (no grade gets it by
-        # default); staff tick it by hand, and a saved entry is remembered.
+        special, special_350 = False, False
         taught_grades = sorted(grades_by_tutor.get(tutor, set()))
-        special_350 = bool(entry.special_rate_350) if entry is not None else False
-
-        default_rate = TutorPayrollEntry.calculate_hourly_rate(Decimal(taught), special, special_350)
-        default_travel_fee = TutorPayrollEntry.calculate_travel_fee(Decimal(taught))
+        # Defaults come from the tutor's profile (/tutor-rates/); a tutor
+        # without one gets the standard ladder.
+        if payroll_tutor is not None:
+            default_rate, default_travel_fee = payroll_tutor.rate_travel_for(taught)
+        else:
+            default_rate = TutorPayrollEntry.calculate_hourly_rate(Decimal(taught))
+            default_travel_fee = TutorPayrollEntry.calculate_travel_fee(Decimal(taught))
         # A previously-saved override wins over the default preview, same as
         # special_rate_325 above -- reopening the popup shows what was sent.
         rate_override = entry.hourly_rate_override if entry is not None else None
@@ -12228,13 +12227,15 @@ def _schedule_tutor_day_summary(schedule) -> list:
         # are always typed in here; a saved entry's values come back on reopen.
         online_hours = online_entry.online_teaching_hours if online_entry is not None else None
         online_rate_override = online_entry.online_hourly_rate_override if online_entry is not None else None
-        withhold_3 = (bool(online_entry.withholding_3) if online_entry is not None
-                      else bool(getattr(payroll_tutor, "default_withhold_3", False)))
+        # 3% withholding is never pre-ticked (tick it per send when needed).
+        withhold_3 = bool(online_entry.withholding_3) if online_entry is not None else False
+        default_online = Decimal(payroll_tutor.online_rate) if payroll_tutor is not None else TutorPayrollEntry.DEFAULT_ONLINE_HOURLY_RATE
         rows.append({
             "withhold_3": withhold_3,
             "online_hours": online_hours,
             "online_rate_override": online_rate_override,
-            "default_online_rate": TutorPayrollEntry.DEFAULT_ONLINE_HOURLY_RATE,
+            "online_rate": online_rate_override if online_rate_override is not None else default_online,
+            "default_online_rate": default_online,
             "tutor": tutor,
             "taught_hours": taught,
             "gap_hours": gap,
@@ -12287,26 +12288,22 @@ def teaching_schedule_send_payroll(request: HttpRequest, pk: int) -> HttpRespons
                 work_date=schedule.date, tutor=payroll_tutor,
             )
             entry.teaching_hours = Decimal(row["taught_hours"])
-            entry.idle_fee = Decimal(row["gap_fee"])
-            # Checkbox is pre-ticked from the tutor's default but can be changed
-            # per send, so trust what was submitted for the approved rows.
-            entry.special_rate_325 = request.POST.get(f"special_{tid}") == "yes"
-            entry.special_rate_350 = request.POST.get(f"special350_{tid}") == "yes"
+            # What is in the popup is what gets paid: every amount is stored
+            # as entered (blank = the tutor's profile default), no re-check.
+            entry.special_rate_325 = False
+            entry.special_rate_350 = False
             entry.withholding_3 = request.POST.get(f"wht_{tid}") == "yes"
 
-            # Rate / travel fee inputs are pre-filled with the computed default
-            # but editable; blank means "keep using the automatic default",
-            # a number means "override it" (persists until cleared again).
-            raw_rate = (request.POST.get(f"rate_override_{tid}") or "").strip()
-            raw_travel = (request.POST.get(f"travel_override_{tid}") or "").strip()
-            try:
-                entry.hourly_rate_override = Decimal(raw_rate) if raw_rate else None
-            except Exception:
-                entry.hourly_rate_override = None
-            try:
-                entry.travel_fee_override = Decimal(raw_travel) if raw_travel else None
-            except Exception:
-                entry.travel_fee_override = None
+            def _amt(name, default):
+                raw = (request.POST.get(name) or "").strip().replace(",", "")
+                try:
+                    return Decimal(raw) if raw else Decimal(default)
+                except Exception:
+                    return Decimal(default)
+
+            entry.hourly_rate_override = _amt(f"rate_override_{tid}", row["default_hourly_rate"])
+            entry.travel_fee_override = _amt(f"travel_override_{tid}", row["default_travel_fee"])
+            entry.idle_fee = _amt(f"gap_fee_{tid}", row["gap_fee"])
 
             # Online hours are typed into the popup (the schedule grid only
             # covers onsite), with the same blank-means-default rate rule.
@@ -12317,9 +12314,9 @@ def teaching_schedule_send_payroll(request: HttpRequest, pk: int) -> HttpRespons
             except Exception:
                 entry.online_teaching_hours = Decimal("0")
             try:
-                entry.online_hourly_rate_override = Decimal(raw_online_rate) if raw_online_rate else None
+                entry.online_hourly_rate_override = Decimal(raw_online_rate) if raw_online_rate else Decimal(row["default_online_rate"])
             except Exception:
-                entry.online_hourly_rate_override = None
+                entry.online_hourly_rate_override = Decimal(row["default_online_rate"])
 
             gap_note = f"ชม.แหว่ง {row['gap_hours']} ชม. (จากตารางสอน)" if row["gap_hours"] else ""
             if gap_note and gap_note not in (entry.note or ""):
@@ -14640,11 +14637,12 @@ def teaching_schedule_send_online_payroll(request: HttpRequest, pk: int) -> Http
             entry, _ = TutorPayrollEntry.objects.get_or_create(work_date=schedule.date, tutor=payroll_tutor)
             entry.online_teaching_hours = row["hours"]
             # rate is editable per tutor in the popup; blank = the default 300
-            raw_rate = (request.POST.get(f"online_rate_{tt.id}") or "").strip()
+            raw_rate = (request.POST.get(f"online_rate_{tt.id}") or "").strip().replace(",", "")
+            default_rate = Decimal(payroll_tutor.online_rate or ONLINE_HOURLY_RATE)
             try:
-                entry.online_hourly_rate_override = Decimal(raw_rate) if raw_rate else ONLINE_HOURLY_RATE
+                entry.online_hourly_rate_override = Decimal(raw_rate) if raw_rate else default_rate
             except Exception:
-                entry.online_hourly_rate_override = ONLINE_HOURLY_RATE
+                entry.online_hourly_rate_override = default_rate
             entry.withholding_3 = request.POST.get(f"online_wht_{tt.id}") == "yes"
             line = "ออนไลน์สัปดาห์ %s: %d คาบ" % (_online_range_label(online), len(row["subjects"]))
             if row["test"]:

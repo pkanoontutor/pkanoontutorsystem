@@ -1,0 +1,185 @@
+{% extends "core/base.html" %}
+{% load humanize static %}
+{% block title %}รายงานจ่ายเงินรายสัปดาห์{% endblock %}
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<style>
+  .pr-wrap{max-width:1100px;margin:0 auto;display:grid;gap:12px;}
+  .pr-hero{background:linear-gradient(120deg,#15803d,#22c55e);color:#fff;border-radius:20px;padding:16px 20px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;}
+  .pr-hero h1{margin:0;font-size:22px;font-weight:1000;} .pr-hero p{margin:4px 0 0;font-size:13px;font-weight:700;color:#dcfce7;}
+  .pr-hero a{color:#fff;font-weight:800;font-size:13px;margin-left:10px;}
+  .panel{background:#fff;border-radius:16px;padding:12px;box-shadow:0 4px 14px rgba(15,23,42,.07);}
+  .wnav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-weight:900;font-size:16px;}
+  .wnav a{text-decoration:none;background:#f0fdf4;color:#166534;border-radius:10px;padding:6px 12px;font-size:14px;}
+  .wnav input{border:1px solid #cbd5e1;border-radius:10px;padding:6px 8px;font:inherit;font-size:14px;}
+  table.sum{border-collapse:collapse;width:100%;font-size:14px;}
+  table.sum th{background:#f0fdf4;color:#166534;font-weight:900;padding:8px;text-align:right;}
+  table.sum th:nth-child(-n+2){text-align:left;}
+  table.sum td{border-bottom:1px solid #f1f5f9;padding:8px;text-align:right;font-weight:700;}
+  table.sum td:nth-child(-n+2){text-align:left;}
+  table.sum tfoot td{font-weight:1000;background:#f8fafc;}
+  .handle{cursor:grab;color:#94a3b8;font-size:16px;user-select:none;padding:0 4px;}
+  tr.dragging,.pcard-wrap.dragging{opacity:.4;}
+  .net{color:#15803d;font-weight:1000;}
+  .cards{display:grid;gap:14px;}
+  .pcard-wrap{display:grid;gap:6px;}
+  .ptools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+  .btn{border:0;border-radius:10px;padding:7px 12px;font:inherit;font-size:13px;font-weight:900;cursor:pointer;background:#15803d;color:#fff;}
+  .btn.soft{background:#f1f5f9;color:#334155;}
+  .pcard{background:#fff;border-radius:18px;padding:18px 20px;border:1px solid #e2e8f0;max-width:620px;box-sizing:border-box;}
+  .pc-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border-bottom:2px solid #dcfce7;padding-bottom:10px;}
+  .pc-top img{height:44px;}
+  .pc-name{font-size:22px;font-weight:1000;color:#0f172a;}
+  .pc-sub{font-size:12.5px;font-weight:700;color:#64748b;}
+  .pc-day{margin-top:10px;}
+  .pc-day h4{margin:0 0 4px;font-size:14px;color:#166534;font-weight:900;}
+  .ln{display:flex;justify-content:space-between;gap:10px;font-size:14px;font-weight:700;padding:3px 0;border-bottom:1px dashed #e2e8f0;}
+  .ln span:last-child{white-space:nowrap;}
+  .ln.sub{color:#475569;font-weight:900;border-bottom:0;}
+  .pc-sum{margin-top:12px;background:#f0fdf4;border-radius:14px;padding:10px 12px;display:grid;gap:4px;}
+  .pc-sum .ln{border-bottom:0;}
+  .pc-sum .ln.big{font-size:19px;font-weight:1000;color:#15803d;}
+  .pc-note{font-size:11.5px;color:#94a3b8;font-weight:700;white-space:pre-line;}
+  .empty{color:#94a3b8;font-weight:800;text-align:center;padding:24px;}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#0f172a;color:#fff;border-radius:12px;padding:10px 16px;font-weight:800;display:none;z-index:50;}
+</style>
+{% endblock %}
+{% block content %}
+<div class="pr-wrap">
+  <div class="pr-hero">
+    <div><h1>💸 รายงานจ่ายเงินรายสัปดาห์</h1>
+      <p>ค่าสอน (จากที่ส่งผ่านตารางสอน/ตารางออนไลน์) + ค่าแอดมิน (ยอดเดือน ÷ จำนวนสัปดาห์) · ลาก ☰ เพื่อเรียงลำดับ</p></div>
+    <div><a href="/tutor-rates/">👩‍🏫 เรทติวเตอร์</a><a href="/admin-pay/">🧑‍💼 ค่าจ้างแอดมิน</a><a href="/pkanoon-admin-tool/">← Admin Tool</a></div>
+  </div>
+
+  <div class="panel wnav">
+    <a href="?week={{ prev|date:'Y-m-d' }}">‹ สัปดาห์ก่อน</a>
+    <span>{{ range_label }}</span>
+    <a href="?week={{ next|date:'Y-m-d' }}">สัปดาห์ถัดไป ›</a>
+    <form method="get" style="margin-left:auto;"><input type="date" name="week" value="{{ monday|date:'Y-m-d' }}" onchange="this.form.submit()"></form>
+  </div>
+
+  <div class="panel" style="overflow-x:auto;">
+    <table class="sum">
+      <thead><tr><th style="width:24px;"></th><th>ชื่อ</th><th>ชม. onsite</th><th>ชม. ออนไลน์</th><th>ค่าสอน</th><th>ค่าแอดมิน</th><th>หักภาษี 3%</th><th>ยอดโอน</th></tr></thead>
+      <tbody id="sumBody">
+        {% for p in people %}
+        <tr draggable="true" data-key="{{ p.key }}">
+          <td class="handle">☰</td>
+          <td style="font-weight:900;">{{ p.name }}</td>
+          <td>{{ p.hours_onsite|floatformat:"-2" }}</td>
+          <td>{{ p.hours_online|floatformat:"-2" }}</td>
+          <td>{{ p.teach_total|floatformat:0|intcomma }}</td>
+          <td>{{ p.admin_total|floatformat:0|intcomma }}</td>
+          <td>{% if p.wht %}-{{ p.wht|floatformat:2|intcomma }}{% else %}-{% endif %}</td>
+          <td class="net">{{ p.net|floatformat:0|intcomma }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="empty">สัปดาห์นี้ยังไม่มียอดที่ต้องจ่าย (ยังไม่ได้ส่งค่าติวเตอร์จากตารางสอน และไม่มีค่าแอดมินของเดือนนี้)</td></tr>
+        {% endfor %}
+      </tbody>
+      {% if people %}
+      <tfoot><tr><td></td><td>รวม {{ people|length }} คน</td><td></td><td></td><td>{{ sum_teach|floatformat:0|intcomma }}</td><td>{{ sum_admin|floatformat:0|intcomma }}</td><td>{% if sum_wht %}-{{ sum_wht|floatformat:2|intcomma }}{% else %}-{% endif %}</td><td class="net">{{ sum_net|floatformat:0|intcomma }}</td></tr></tfoot>
+      {% endif %}
+    </table>
+  </div>
+
+  <div class="cards" id="cards">
+    {% for p in people %}
+    <div class="pcard-wrap" draggable="true" data-key="{{ p.key }}">
+      <div class="ptools">
+        <span class="handle" title="ลากเพื่อเรียงลำดับ">☰</span>
+        <button class="btn" type="button" onclick="copyCard('pc-{{ p.key }}')">📋 Copy รูป</button>
+        <button class="btn soft" type="button" onclick="saveCard('pc-{{ p.key }}','pay-{{ monday|date:'Y-m-d' }}-{{ p.name }}.png')">💾 Save รูป</button>
+      </div>
+      <div class="pcard" id="pc-{{ p.key }}">
+        <div class="pc-top">
+          <div>
+            <div class="pc-name">{{ p.name }}</div>
+            <div class="pc-sub">รายละเอียดค่าจ้าง สัปดาห์ {{ range_label }}</div>
+            {% if p.bank %}<div class="pc-sub">โอนเข้า: {{ p.bank }}</div>{% endif %}
+          </div>
+          <img src="{% static 'core/logo2.png' %}" alt="">
+        </div>
+        {% for d in p.days %}
+        <div class="pc-day">
+          <h4>📅 {{ d.label }}</h4>
+          {% for l in d.lines %}<div class="ln"><span>{{ l.label }}</span><span>{{ l.amount|floatformat:0|intcomma }} บาท</span></div>{% endfor %}
+          {% if d.lines|length > 1 %}<div class="ln sub"><span>รวมวันนี้</span><span>{{ d.total|floatformat:0|intcomma }} บาท</span></div>{% endif %}
+          {% if d.note %}<div class="pc-note">{{ d.note }}</div>{% endif %}
+        </div>
+        {% endfor %}
+        {% for a in p.admin %}
+        <div class="pc-day">
+          <h4>🧑‍💼 ค่าแอดมิน ({{ a.month_label }} ÷ {{ a.n_weeks }} สัปดาห์)</h4>
+          {% for l in a.lines %}<div class="ln"><span>{{ l.label }} ({{ l.month|floatformat:0|intcomma }} ÷ {{ a.n_weeks }})</span><span>{{ l.week|floatformat:2|intcomma }} บาท</span></div>{% endfor %}
+          {% if a.note %}<div class="pc-note">{{ a.note }}</div>{% endif %}
+        </div>
+        {% endfor %}
+        <div class="pc-sum">
+          {% if p.teach_total %}<div class="ln"><span>ค่าสอนรวม (onsite {{ p.hours_onsite|floatformat:"-2" }} ชม.{% if p.hours_online %} · ออนไลน์ {{ p.hours_online|floatformat:"-2" }} ชม.{% endif %})</span><span>{{ p.teach_total|floatformat:0|intcomma }} บาท</span></div>{% endif %}
+          {% if p.admin_total %}<div class="ln"><span>ค่าแอดมินรวม</span><span>{{ p.admin_total|floatformat:2|intcomma }} บาท</span></div>{% endif %}
+          {% if p.wht %}<div class="ln"><span>หักภาษี ณ ที่จ่าย 3%</span><span>-{{ p.wht|floatformat:2|intcomma }} บาท</span></div>{% endif %}
+          <div class="ln big"><span>ยอดโอนสุทธิ</span><span>{{ p.net|floatformat:2|intcomma }} บาท</span></div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+(function(){
+  var CSRF = "{{ csrf_token }}";
+  function toast(m){ var t=document.getElementById("toast"); t.textContent=m; t.style.display="block"; clearTimeout(t._h); t._h=setTimeout(function(){t.style.display="none";},2200); }
+
+  // ---- drag to reorder (table rows and cards share one order) ----
+  function makeSortable(container, itemSel){
+    var drag = null;
+    container.addEventListener("dragstart", function(e){ drag = e.target.closest(itemSel); if(drag) drag.classList.add("dragging"); });
+    container.addEventListener("dragend", function(){ if(drag){ drag.classList.remove("dragging"); drag = null; saveOrder(container, itemSel); } });
+    container.addEventListener("dragover", function(e){
+      if(!drag) return; e.preventDefault();
+      var over = e.target.closest(itemSel); if(!over || over === drag) return;
+      var r = over.getBoundingClientRect();
+      var after = (e.clientY - r.top) > r.height / 2;
+      over.parentNode.insertBefore(drag, after ? over.nextSibling : over);
+    });
+  }
+  function saveOrder(container, itemSel){
+    var keys = Array.prototype.map.call(container.querySelectorAll(itemSel), function(x){ return x.dataset.key; });
+    // mirror the order in the other list
+    [["#sumBody","tr[data-key]"],["#cards",".pcard-wrap"]].forEach(function(o){
+      var c = document.querySelector(o[0]); if(!c || c === container) return;
+      keys.forEach(function(k){ var el = c.querySelector(o[1] + '[data-key="' + k + '"]'); if(el) c.appendChild(el); });
+    });
+    fetch("{% url 'core:pay_order_save' %}", {method:"POST", headers:{"Content-Type":"application/json","X-CSRFToken":CSRF}, body:JSON.stringify({keys:keys})})
+      .then(function(r){ return r.json(); }).then(function(j){ toast(j.ok ? "บันทึกลำดับแล้ว" : "บันทึกลำดับไม่สำเร็จ"); })
+      .catch(function(){ toast("บันทึกลำดับไม่สำเร็จ"); });
+  }
+  var sb = document.getElementById("sumBody"), cards = document.getElementById("cards");
+  if(sb) makeSortable(sb, "tr[data-key]");
+  if(cards) makeSortable(cards, ".pcard-wrap");
+
+  // ---- image of one person's card ----
+  function canvasOf(id){
+    if(typeof html2canvas !== "function") return Promise.reject(new Error("โหลดตัวสร้างรูปไม่สำเร็จ ลองรีเฟรชหน้า"));
+    var el = document.getElementById(id);
+    return html2canvas(el, {scale:2, backgroundColor:"#ffffff", useCORS:true});
+  }
+  window.copyCard = function(id){
+    canvasOf(id).then(function(c){
+      return new Promise(function(res, rej){ c.toBlob(function(b){ b ? res(b) : rej(new Error("สร้างรูปไม่สำเร็จ")); }, "image/png"); });
+    }).then(function(blob){
+      if(!navigator.clipboard || !window.ClipboardItem) throw new Error("เบราว์เซอร์นี้ copy รูปไม่ได้ — ใช้ Save รูปแทน");
+      return navigator.clipboard.write([new ClipboardItem({"image/png": blob})]);
+    }).then(function(){ toast("Copy รูปแล้ว"); }).catch(function(e){ alert(e.message); });
+  };
+  window.saveCard = function(id, name){
+    canvasOf(id).then(function(c){
+      var a = document.createElement("a"); a.href = c.toDataURL("image/png"); a.download = name; a.click();
+    }).catch(function(e){ alert(e.message); });
+  };
+})();
+</script>
+{% endblock %}

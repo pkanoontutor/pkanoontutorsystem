@@ -1,0 +1,75 @@
+{% extends "core/base.html" %}
+{% block title %}โปรไฟล์ติวเตอร์ / เรทค่าสอน{% endblock %}
+{% block head %}
+<style>
+  .tr-wrap{max-width:1500px;margin:0 auto;display:grid;gap:12px;}
+  .tr-hero{background:linear-gradient(120deg,#0f766e,#14b8a6);color:#fff;border-radius:20px;padding:16px 20px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;}
+  .tr-hero h1{margin:0;font-size:22px;font-weight:1000;} .tr-hero p{margin:4px 0 0;font-size:13px;font-weight:700;color:#ccfbf1;}
+  .tr-hero a{color:#fff;font-weight:800;font-size:13px;margin-left:10px;}
+  .panel{background:#fff;border-radius:16px;padding:12px;box-shadow:0 4px 14px rgba(15,23,42,.07);overflow-x:auto;}
+  table{border-collapse:collapse;width:100%;font-size:13px;}
+  th{background:#f0fdfa;color:#0f766e;font-weight:900;padding:7px 5px;text-align:center;white-space:nowrap;position:sticky;top:0;}
+  th.grp{background:#ccfbf1;}
+  td{border-bottom:1px solid #f1f5f9;padding:5px 4px;text-align:center;}
+  td.name{text-align:left;font-weight:900;white-space:nowrap;}
+  input[type=number]{width:66px;text-align:right;border:1px solid #cbd5e1;border-radius:8px;padding:5px 6px;font:inherit;font-weight:700;}
+  input[type=text]{width:120px;border:1px solid #cbd5e1;border-radius:8px;padding:5px 6px;font:inherit;font-size:12.5px;}
+  input[type=color]{width:34px;height:28px;border:0;background:none;padding:0;}
+  tr.off{opacity:.5;}
+  .btn{border:0;background:#0f766e;color:#fff;border-radius:12px;padding:10px 18px;font:inherit;font-weight:900;cursor:pointer;}
+  .ok{background:#dcfce7;color:#166534;border-radius:12px;padding:9px 12px;font-weight:800;}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;margin-top:10px;}
+  .muted{color:#64748b;font-size:12px;font-weight:700;}
+</style>
+{% endblock %}
+{% block content %}
+<div class="tr-wrap">
+  <div class="tr-hero">
+    <div><h1>👩‍🏫 โปรไฟล์ติวเตอร์ / เรทค่าสอน</h1>
+      <p>ค่าเริ่มต้นที่ระบบใส่ให้ในหน้าต่างส่งค่าติวเตอร์ (แก้ได้ตอนส่ง) — แยกตามจำนวนชม.ที่สอน onsite ในวันนั้น</p></div>
+    <div><a href="/pay-report/">💸 รายงานจ่ายเงินรายสัปดาห์</a><a href="/admin-pay/">🧑‍💼 ค่าจ้างแอดมิน</a><a href="/pkanoon-admin-tool/">← Admin Tool</a></div>
+  </div>
+  {% if saved %}<div class="ok">✅ บันทึกแล้ว</div>{% endif %}
+  <form method="post" class="panel">
+    {% csrf_token %}
+    <table>
+      <thead>
+        <tr>
+          <th rowspan="2">ติวเตอร์</th><th rowspan="2">สี</th>
+          <th class="grp" colspan="2">สอน ≤ 1 ชม.</th><th class="grp" colspan="2">สอน &gt;1 ถึง &lt;4 ชม.</th><th class="grp" colspan="2">สอน ≥ 4 ชม.</th>
+          <th rowspan="2">ออนไลน์<br>/ชม.</th>
+          <th rowspan="2">เบอร์</th><th rowspan="2">ธนาคาร</th><th rowspan="2">เลขบัญชี</th><th rowspan="2">ชื่อบัญชี</th><th rowspan="2">ใช้งาน</th>
+        </tr>
+        <tr><th>เรท/ชม.</th><th>เดินทาง</th><th>เรท/ชม.</th><th>เดินทาง</th><th>เรท/ชม.</th><th>เดินทาง</th></tr>
+      </thead>
+      <tbody>
+        {% for t in tutors %}
+        <tr class="{% if not t.is_active %}off{% endif %}">
+          <td class="name"><input type="hidden" name="present_{{ t.id }}" value="1">{{ t.name }}</td>
+          <td>{% if t.teaching %}<input type="color" name="color_tt_{{ t.teaching.id }}" value="{{ t.teaching.color }}">{% else %}<span class="muted">-</span>{% endif %}</td>
+          <td><input type="number" step="1" min="0" name="rate_t1_{{ t.id }}" value="{{ t.rate_t1|floatformat:'-2' }}"></td>
+          <td><input type="number" step="1" min="0" name="travel_t1_{{ t.id }}" value="{{ t.travel_t1|floatformat:'-2' }}"></td>
+          <td><input type="number" step="1" min="0" name="rate_t2_{{ t.id }}" value="{{ t.rate_t2|floatformat:'-2' }}"></td>
+          <td><input type="number" step="1" min="0" name="travel_t2_{{ t.id }}" value="{{ t.travel_t2|floatformat:'-2' }}"></td>
+          <td><input type="number" step="1" min="0" name="rate_t3_{{ t.id }}" value="{{ t.rate_t3|floatformat:'-2' }}"></td>
+          <td><input type="number" step="1" min="0" name="travel_t3_{{ t.id }}" value="{{ t.travel_t3|floatformat:'-2' }}"></td>
+          <td><input type="number" step="1" min="0" name="online_rate_{{ t.id }}" value="{{ t.online_rate|floatformat:'-2' }}"></td>
+          <td><input type="text" name="phone_{{ t.id }}" value="{{ t.phone }}" style="width:100px"></td>
+          <td><input type="text" name="bank_name_{{ t.id }}" value="{{ t.bank_name }}" style="width:90px"></td>
+          <td><input type="text" name="bank_account_no_{{ t.id }}" value="{{ t.bank_account_no }}"></td>
+          <td><input type="text" name="bank_account_name_{{ t.id }}" value="{{ t.bank_account_name }}"></td>
+          <td><input type="checkbox" name="active_{{ t.id }}" value="1" {% if t.is_active %}checked{% endif %}></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="14" class="muted">ยังไม่มีติวเตอร์ — ติวเตอร์จะถูกสร้างให้อัตโนมัติเมื่อส่งค่าติวเตอร์จากตารางสอนครั้งแรก หรือเพิ่มชื่อด้านล่าง</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <div class="bar">
+      <div><span class="muted">เพิ่มติวเตอร์:</span> <input type="text" name="new_name" placeholder="ชื่อติวเตอร์" style="width:160px"></div>
+      <button class="btn" type="submit">💾 บันทึกทั้งหมด</button>
+    </div>
+    <p class="muted">ค่าเริ่มต้นตั้งจาก logic เดิม (≤1 ชม. 550+200 · 2–3 ชม. 350+150 · ≥4 ชม. 300+100 หรือ 325 สำหรับคนที่เคยตั้งเรทพิเศษ · ออนไลน์ 300) · ค่าชม.แหว่งยังคำนวณให้ในหน้าต่างส่งเหมือนเดิม (แก้ได้)</p>
+  </form>
+</div>
+{% endblock %}

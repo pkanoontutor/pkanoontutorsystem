@@ -705,6 +705,9 @@ def _weekly_costs(start: date, end: date, spread_fixed: bool) -> tuple[dict, dic
     ).values_list("work_date", "total_amount"):
         wk = school_week_start(work_date)
         teaching[wk] = teaching.get(wk, ZERO) + _d(total)
+    from .payroll import admin_cost_by_school_week
+    for wk, amt in admin_cost_by_school_week(start, end).items():
+        teaching[wk] = teaching.get(wk, ZERO) + _d(amt)
 
     other: dict[date, Decimal] = {}
     expense_rows = (

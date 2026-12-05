@@ -633,6 +633,8 @@ def recognized_revenue_rows(start: date, end: date, class_ids=None) -> list[dict
     )
     if class_ids:
         qs = qs.filter(enrollment__tutoring_class_id__in=list(class_ids))
+    # students studying for free earn nothing
+    qs = qs.exclude(student__is_free_study=True)
 
     raw = list(qs.order_by("attendance_date", "id").values_list(
         "student_id", "attendance_date",

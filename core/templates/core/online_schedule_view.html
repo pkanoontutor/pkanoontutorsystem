@@ -31,6 +31,9 @@
   .band-h .c{background:#fcd987;border-radius:14px;text-align:center;font-size:17px;font-weight:700;color:#422006;padding:10px 6px;display:flex;align-items:center;justify-content:center;gap:5px;}
   .band-h .c small{font-size:12.5px;font-weight:500;}
   .r{display:grid;grid-template-columns:200px 1fr 1fr 1fr 260px;gap:8px;margin-bottom:8px;}
+  .card.no-tutor .r{grid-template-columns:200px 1fr 1.5fr 260px;}
+  .card.no-tutor .r .tutor-c{display:none;}
+  .hide-t{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:8px 12px;cursor:pointer;}
   .r > div{border-radius:14px;background:#f8fafc;border:1.5px solid #e2e8f0;display:flex;align-items:center;justify-content:center;text-align:center;font-size:21px;font-weight:500;padding:12px 8px;min-height:62px;}
   .r .day{font-weight:600;border:0;color:#1f2937;}
   .r .code{color:#1d4ed8;font-style:italic;font-weight:600;letter-spacing:.02em;background:#eef4ff;border-color:#c7d7fb;}
@@ -64,6 +67,7 @@
     {% endif %}
     <button class="btn green" type="button" onclick="copyImage()">Copy / Share Image</button>
     <button class="btn" type="button" onclick="downloadImage()">Save Image</button>
+    <label class="hide-t"><input type="checkbox" id="hideTutor" onchange="document.getElementById('card').classList.toggle('no-tutor',this.checked)"> บันทึกรูปโดยไม่แสดงชื่อติวเตอร์</label>
   </div>
 
   <div class="scroll">
@@ -83,7 +87,7 @@
             <div class="day" style="background:{{ x.day_color }};">{{ x.day }}</div>
             <div>{{ x.date_label }}</div>
             <div>{{ x.row.subject }}</div>
-            <div>{% if x.row.tutor %}พี่{{ x.row.tutor.name|cut:"พี่" }}{% else %}-{% endif %}</div>
+            <div class="tutor-c">{% if x.row.tutor %}พี่{{ x.row.tutor.name|cut:"พี่" }}{% else %}-{% endif %}</div>
             <div class="code">{{ x.row.sheet_code|default:"-" }}</div>
           </div>
         {% endfor %}

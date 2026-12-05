@@ -90,6 +90,10 @@ class Student(models.Model):
 
     note = models.TextField("หมายเหตุ", blank=True)
     is_active = models.BooleanField("ใช้งานอยู่", default=True)
+    is_free_study = models.BooleanField(
+        "เรียนฟรี", default=False,
+        help_text="ติ๊กสำหรับนักเรียนที่ให้เรียนฟรี -- ไม่นำครั้งเรียนของคนนี้ไปคิดเป็นรายได้",
+    )
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:

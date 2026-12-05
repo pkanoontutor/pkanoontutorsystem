@@ -1114,6 +1114,7 @@
                     <div class="stu-nick {% if e.completion_remaining <= 0 %}danger{% endif %}" title="{{ e.student.nickname|default:'-' }}">
                       {{ e.student.nickname|default:"-" }}
                     </div>
+                    {% if e.student.is_free_study %}<div class="pay-after-badge" style="background:linear-gradient(90deg,#bbf7d0,#86efac);border-color:#22c55e;color:#14532d;" title="นักเรียนเรียนฟรี · ไม่นำไปคิดรายได้">🎁 เรียนฟรี</div>{% endif %}
                     {% if e.pay_after_class %}<div class="pay-after-badge" title="คอร์สแบบจ่ายหลังเรียน · เรียนเกินได้ {{ e.pay_after_sessions }} ครั้งก่อนครบคอร์ส">💸 จ่ายหลังเรียน</div>{% endif %}
                     <div class="stu-full" title="{{ e.student.full_name|default:'-' }}">{{ e.student.full_name|default:"-" }}</div>
 

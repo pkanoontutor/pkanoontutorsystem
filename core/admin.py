@@ -84,7 +84,9 @@ class StudentAdmin(admin.ModelAdmin):
         "profile_image_thumb",
         "parent_phone",
         "is_active",
+        "is_free_study",
     )
+    list_editable = ("is_free_study",)
 
     search_fields = (
         "student_code",
@@ -97,6 +99,7 @@ class StudentAdmin(admin.ModelAdmin):
     list_filter = (
         "grade_level",
         "is_active",
+        "is_free_study",
         "contact_channel",
         "referral_source",
     )
@@ -123,6 +126,7 @@ class StudentAdmin(admin.ModelAdmin):
                 "school",
                 "parent_phone",
                 "is_active",
+                "is_free_study",
             ),
         }),
         ("ข้อมูลการติดต่อ", {

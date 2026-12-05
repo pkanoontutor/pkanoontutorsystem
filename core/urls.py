@@ -5,6 +5,7 @@ from . import official_docs
 from . import pretest
 from . import announcements
 from . import tutor_pay
+from . import payroll
 from . import refunds
 from . import print_supplies
 
@@ -114,6 +115,10 @@ urlpatterns = [
     path("home-budget/", home_budget.home_budget_page, name="home_budget"),
     path("extras/", home_budget.extras_hub, name="extras_hub"),
     path("tutor-pay/", tutor_pay.tutor_pay_page, name="tutor_pay"),
+    path("tutor-rates/", payroll.tutor_rates, name="tutor_rates"),
+    path("admin-pay/", payroll.admin_pay, name="admin_pay"),
+    path("pay-report/", payroll.weekly_pay_report, name="weekly_pay_report"),
+    path("pay-report/order/", payroll.pay_order_save, name="pay_order_save"),
     path("announcements/", announcements.announcement_builder, name="announcement_builder"),
     path("pretest-applications/", pretest.pretest_page, name="pretest_applications"),
     path("pretest-applications/<int:pk>/form.pdf", pretest.pretest_form_pdf, name="pretest_form_pdf"),

@@ -799,7 +799,7 @@
     <div class="weekend-head">
       <div class="weekend-toolbar">
         <div>
-          <h2 class="section-title">📌 สรุปค่าติวเตอร์รวมเสาร์–อาทิตย์ <a href="/tutor-pay/" style="font-size:13px;margin-left:8px;">ดูระบบค่าสอนติวเตอร์ (รายคน/รายเดือน) →</a></h2>
+          <h2 class="section-title">📌 สรุปค่าติวเตอร์รวมเสาร์–อาทิตย์ <a href="/pay-report/" style="font-size:13px;margin-left:8px;">รายงานจ่ายเงินรายสัปดาห์ →</a></h2>
           <div class="hint">
             รวมค่าติวเตอร์แยกตามรายคนจากวันที่ {{ weekend_tutor_summary.start|date:"d/m/Y" }} ถึง {{ weekend_tutor_summary.end|date:"d/m/Y" }}
             เหมาะสำหรับตรวจยอดหลังบันทึกครบทั้งสองวัน
@@ -1036,6 +1036,12 @@
     {% endif %}
   </section>
 
+  <section class="finance-card" style="padding:14px 18px;">
+    <h2 class="section-title">👩‍🏫 ค่าจ้างติวเตอร์ / แอดมิน</h2>
+    <div class="hint">ค่าสอนส่งเข้าระบบได้ทางเดียว: ปุ่มส่งค่าติวเตอร์ในหน้ารูปตารางสอน (onsite + ออนไลน์) ·
+      <a href="/tutor-rates/">โปรไฟล์ติวเตอร์ / เรทค่าสอน</a> · <a href="/admin-pay/">ค่าจ้างแอดมินรายเดือน</a> · <a href="/pay-report/">รายงานจ่ายเงินรายสัปดาห์</a></div>
+  </section>
+{% if show_old_payroll_form %}
   <section class="finance-card payroll-section">
     <div class="payroll-head">
       <div class="payroll-toolbar">
@@ -1172,6 +1178,7 @@
       </form>
     </div>
   </section>
+{% endif %}
 
   <section class="records-grid">
     <div class="finance-card records-panel">

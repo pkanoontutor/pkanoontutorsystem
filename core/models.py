@@ -2088,6 +2088,16 @@ class Tutor(models.Model):
         "ค่าเริ่มต้นหักภาษี ณ ที่จ่าย 3%", default=False,
         help_text="ถ้าติ๊ก ตอนส่งค่าติวเตอร์ช่อง 'หัก 3%' จะถูกติ๊กให้คนนี้อัตโนมัติ",
     )
+    # Default pay per onsite-hours range (<=1 / 1-4 / >=4 hr a day) + online.
+    # Pre-filled into the schedule send popups; editable at /tutor-rates/.
+    rate_t1 = models.DecimalField("เรท/ชม. (สอน ≤1 ชม.)", max_digits=8, decimal_places=2, default=550)
+    travel_t1 = models.DecimalField("ค่าเดินทาง (สอน ≤1 ชม.)", max_digits=8, decimal_places=2, default=200)
+    rate_t2 = models.DecimalField("เรท/ชม. (สอน >1 ถึง <4 ชม.)", max_digits=8, decimal_places=2, default=350)
+    travel_t2 = models.DecimalField("ค่าเดินทาง (สอน >1 ถึง <4 ชม.)", max_digits=8, decimal_places=2, default=150)
+    rate_t3 = models.DecimalField("เรท/ชม. (สอน ≥4 ชม.)", max_digits=8, decimal_places=2, default=300)
+    travel_t3 = models.DecimalField("ค่าเดินทาง (สอน ≥4 ชม.)", max_digits=8, decimal_places=2, default=100)
+    online_rate = models.DecimalField("เรทออนไลน์/ชม.", max_digits=8, decimal_places=2, default=300)
+    pay_order = models.IntegerField("ลำดับในรายงานจ่ายเงิน", default=0)
     is_active = models.BooleanField("ใช้งาน", default=True)
     created_at = models.DateTimeField("วันที่สร้าง", default=timezone.now)
     updated_at = models.DateTimeField("อัปเดตล่าสุด", auto_now=True)
@@ -2100,10 +2110,57 @@ class Tutor(models.Model):
     def __str__(self) -> str:
         return self.name
 
+    def rate_travel_for(self, hours):
+        """(rate per hour, travel fee) for a day of `hours` onsite hours."""
+        hours = Decimal(str(hours or 0))
+        if hours <= 0:
+            return Decimal("0"), Decimal("0")
+        if hours <= 1:
+            return Decimal(self.rate_t1), Decimal(self.travel_t1)
+        if hours < 4:
+            return Decimal(self.rate_t2), Decimal(self.travel_t2)
+        return Decimal(self.rate_t3), Decimal(self.travel_t3)
+
     @property
     def legal_name(self) -> str:
         full = f"{self.first_name} {self.last_name}".strip()
         return full or self.name
+
+
+class AdminStaff(models.Model):
+    """Someone paid an admin wage (may also be a tutor)."""
+    name = models.CharField("ชื่อแอดมิน", max_length=120, unique=True)
+    tutor = models.ForeignKey(Tutor, on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name="admin_profiles", verbose_name="เป็นติวเตอร์คนนี้ด้วย")
+    is_active = models.BooleanField("ใช้งาน", default=True)
+    pay_order = models.IntegerField("ลำดับในรายงานจ่ายเงิน", default=0)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ("pay_order", "name")
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class AdminMonthlyPay(models.Model):
+    """Admin pay for one month; paid weekly = total / Saturdays in the month."""
+    staff = models.ForeignKey(AdminStaff, on_delete=models.CASCADE, related_name="monthly_pays")
+    month = models.DateField("เดือน (วันที่ 1)")
+    fixed = models.DecimalField("ค่าจ้างประจำ", max_digits=12, decimal_places=2, default=0)
+    fixed_special = models.DecimalField("ค่าจ้างประจำพิเศษ", max_digits=12, decimal_places=2, default=0)
+    review = models.DecimalField("ค่าทำรีวิว", max_digits=12, decimal_places=2, default=0)
+    other = models.DecimalField("ค่าจ้างอื่นพิเศษ", max_digits=12, decimal_places=2, default=0)
+    note = models.CharField("หมายเหตุ", max_length=255, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("-month", "staff__name")
+        constraints = [models.UniqueConstraint(fields=["staff", "month"], name="uniq_admin_pay_month")]
+
+    @property
+    def total(self):
+        return (self.fixed or 0) + (self.fixed_special or 0) + (self.review or 0) + (self.other or 0)
 
 
 class TutorPayrollEntry(models.Model):

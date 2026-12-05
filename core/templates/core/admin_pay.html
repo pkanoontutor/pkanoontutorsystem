@@ -1,0 +1,99 @@
+{% extends "core/base.html" %}
+{% load humanize %}
+{% block title %}ค่าจ้างแอดมินรายเดือน{% endblock %}
+{% block head %}
+<style>
+  .ap-wrap{max-width:1250px;margin:0 auto;display:grid;gap:12px;}
+  .ap-hero{background:linear-gradient(120deg,#b45309,#f59e0b);color:#fff;border-radius:20px;padding:16px 20px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;}
+  .ap-hero h1{margin:0;font-size:22px;font-weight:1000;} .ap-hero p{margin:4px 0 0;font-size:13px;font-weight:700;color:#fef3c7;}
+  .ap-hero a{color:#fff;font-weight:800;font-size:13px;margin-left:10px;}
+  .panel{background:#fff;border-radius:16px;padding:12px;box-shadow:0 4px 14px rgba(15,23,42,.07);overflow-x:auto;}
+  .mnav{display:flex;gap:10px;align-items:center;font-weight:900;font-size:17px;}
+  .mnav a{text-decoration:none;background:#fff7ed;color:#9a3412;border-radius:10px;padding:6px 12px;font-size:14px;}
+  table{border-collapse:collapse;width:100%;font-size:13.5px;}
+  th{background:#fff7ed;color:#9a3412;font-weight:900;padding:8px 5px;text-align:center;white-space:nowrap;}
+  td{border-bottom:1px solid #f1f5f9;padding:6px 4px;text-align:center;}
+  td.name{text-align:left;font-weight:900;}
+  input[type=number]{width:92px;text-align:right;border:1px solid #cbd5e1;border-radius:8px;padding:6px;font:inherit;font-weight:700;}
+  input[type=text],select{border:1px solid #cbd5e1;border-radius:8px;padding:6px;font:inherit;font-size:13px;}
+  .wk{color:#b45309;font-weight:1000;} tr.off{opacity:.5;}
+  .btn{border:0;background:#b45309;color:#fff;border-radius:12px;padding:10px 18px;font:inherit;font-weight:900;cursor:pointer;}
+  .btn.soft{background:#fff7ed;color:#9a3412;}
+  .ok{background:#dcfce7;color:#166534;border-radius:12px;padding:9px 12px;font-weight:800;}
+  .muted{color:#64748b;font-size:12.5px;font-weight:700;}
+  .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between;margin-top:10px;}
+</style>
+{% endblock %}
+{% block content %}
+<div class="ap-wrap">
+  <div class="ap-hero">
+    <div><h1>🧑‍💼 ค่าจ้างแอดมินรายเดือน</h1>
+      <p>กรอกยอดทั้งเดือน ระบบหารด้วยจำนวนสัปดาห์ (นับวันเสาร์ในเดือน) แล้วใส่ในรายงานจ่ายเงินทุกสัปดาห์ — แม้สัปดาห์ที่ไม่มีตารางสอน</p></div>
+    <div><a href="/pay-report/">💸 รายงานจ่ายเงินรายสัปดาห์</a><a href="/tutor-rates/">👩‍🏫 เรทติวเตอร์</a><a href="/pkanoon-admin-tool/">← Admin Tool</a></div>
+  </div>
+  {% if saved %}<div class="ok">✅ บันทึกแล้ว</div>{% endif %}
+
+  <div class="panel">
+    <div class="mnav">
+      <a href="?month={{ prev|date:'Y-m' }}">‹ เดือนก่อน</a>
+      <span>{{ month_label }}</span>
+      <a href="?month={{ next|date:'Y-m' }}">เดือนถัดไป ›</a>
+      <span class="muted">มี {{ n_weeks }} สัปดาห์ (เสาร์ที่ {{ sat_labels }}) → จ่ายสัปดาห์ละ = ยอดเดือน ÷ {{ n_weeks }}</span>
+    </div>
+  </div>
+
+  <form method="post" class="panel">
+    {% csrf_token %}
+    <input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+    <table>
+      <thead><tr><th>แอดมิน</th><th>เป็นติวเตอร์</th><th>ค่าจ้างประจำ</th><th>ค่าจ้างประจำพิเศษ</th><th>ค่าทำรีวิว</th><th>ค่าจ้างอื่นพิเศษ</th><th>หมายเหตุ</th><th>รวมเดือน</th><th>ต่อสัปดาห์</th><th>ใช้งาน</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="{% if not r.s.is_active %}off{% endif %}">
+          <td class="name"><input type="hidden" name="present_{{ r.s.id }}" value="1">{{ r.s.name }}</td>
+          <td><select name="tutor_{{ r.s.id }}"><option value="">— ไม่ใช่ —</option>{% for t in tutors %}<option value="{{ t.id }}" {% if t.id == r.s.tutor_id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select></td>
+          <td><input type="number" min="0" step="1" name="fixed_{{ r.s.id }}" value="{{ r.p.fixed|floatformat:'-2'|default:'' }}" class="js-m"></td>
+          <td><input type="number" min="0" step="1" name="fixed_special_{{ r.s.id }}" value="{{ r.p.fixed_special|floatformat:'-2'|default:'' }}" class="js-m"></td>
+          <td><input type="number" min="0" step="1" name="review_{{ r.s.id }}" value="{{ r.p.review|floatformat:'-2'|default:'' }}" class="js-m"></td>
+          <td><input type="number" min="0" step="1" name="other_{{ r.s.id }}" value="{{ r.p.other|floatformat:'-2'|default:'' }}" class="js-m"></td>
+          <td><input type="text" name="note_{{ r.s.id }}" value="{{ r.p.note|default:'' }}" style="width:130px"></td>
+          <td class="js-total" style="font-weight:900;">{{ r.total|floatformat:0|intcomma }}</td>
+          <td class="wk js-week">{{ r.week|floatformat:2|intcomma }}</td>
+          <td><input type="checkbox" name="active_{{ r.s.id }}" value="1" {% if r.s.is_active %}checked{% endif %}></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="10" class="muted">ยังไม่มีแอดมิน — เพิ่มด้านล่าง</td></tr>
+        {% endfor %}
+        {% if rows %}<tr><td colspan="7" style="text-align:right;font-weight:900;">รวมทุกคน</td><td style="font-weight:1000;">{{ grand_total|floatformat:0|intcomma }}</td><td class="wk">{{ grand_week|floatformat:2|intcomma }}</td><td></td></tr>{% endif %}
+      </tbody>
+    </table>
+    <div class="bar">
+      <label class="muted"><input type="checkbox" name="copy_prev" value="1"> คัดลอกยอดจากเดือนก่อน (เฉพาะคนที่เดือนนี้ยังไม่มียอด)</label>
+      <button class="btn" type="submit">💾 บันทึกเดือน {{ month_label }}</button>
+    </div>
+  </form>
+
+  <form method="post" class="panel" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_staff"><input type="hidden" name="month" value="{{ month|date:'Y-m' }}">
+    <b>➕ เพิ่มแอดมิน:</b>
+    <select name="tutor_id"><option value="">เลือกจากติวเตอร์…</option>{% for t in tutors %}<option value="{{ t.id }}">{{ t.name }}</option>{% endfor %}</select>
+    <span class="muted">หรือพิมพ์ชื่อใหม่</span>
+    <input type="text" name="name" placeholder="ชื่อแอดมิน">
+    <button class="btn soft" type="submit">เพิ่ม</button>
+  </form>
+</div>
+<script>
+  (function(){
+    var n = {{ n_weeks|default:1 }};
+    document.querySelectorAll("tbody tr").forEach(function(tr){
+      var ins = tr.querySelectorAll(".js-m"); if(!ins.length) return;
+      tr.addEventListener("input", function(){
+        var t = 0; ins.forEach(function(i){ t += parseFloat(i.value) || 0; });
+        tr.querySelector(".js-total").textContent = Math.round(t).toLocaleString();
+        tr.querySelector(".js-week").textContent = (t / n).toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
+      });
+    });
+  })();
+</script>
+{% endblock %}

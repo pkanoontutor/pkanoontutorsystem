@@ -120,6 +120,7 @@ urlpatterns = [
     path("pay-report/", payroll.weekly_pay_report, name="weekly_pay_report"),
     path("pay-report/order/", payroll.pay_order_save, name="pay_order_save"),
     path("announcements/", announcements.announcement_builder, name="announcement_builder"),
+    path("sheet-labels/", announcements.sheet_shelf_labels, name="sheet_shelf_labels"),
     path("pretest-applications/", pretest.pretest_page, name="pretest_applications"),
     path("pretest-applications/<int:pk>/form.pdf", pretest.pretest_form_pdf, name="pretest_form_pdf"),
     path("pretest-applications/combined.pdf", pretest.pretest_combined_pdf, name="pretest_combined_pdf"),

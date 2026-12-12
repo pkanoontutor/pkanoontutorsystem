@@ -20,7 +20,7 @@
 {% endblock %}
 {% block content %}
 <div class="rp">
-  <div class="hero"><div><h1>🎬 คลิปติวย้อนหลัง (หลังบ้าน)</h1><div style="font-size:13px;font-weight:700">อัปโหลดได้ 3 วีดีโอต่อหัวข้อ · นักเรียนเข้าดูที่ <b>www.pkanoontutor.com/replay/</b> ด้วยเบอร์ผู้ปกครอง · เปิดดูครั้งแรกหัก 1 ครั้ง</div></div>
+  <div class="hero"><div><h1>🎬 คลิปติวย้อนหลัง (หลังบ้าน)</h1><div style="font-size:13px;font-weight:700">ใส่ลิงก์ YouTube ได้ 3 คลิปต่อหัวข้อ · นักเรียนเข้าดูที่ <b>www.pkanoontutor.com/replay/</b> ด้วยเบอร์ผู้ปกครอง · เปิดดูครั้งแรกหัก 1 ครั้ง</div></div>
     <div><a href="/replay/" target="_blank">👀 หน้านักเรียน</a><a href="/pkanoon-admin-tool/">← Admin Tool</a></div></div>
 
   {% if edit or new %}
@@ -32,30 +32,17 @@
         <label>คลาส (ไม่บังคับ) <select class="in" name="tutoring_class"><option value="">— ทุกคลาส —</option>{% for c in classes %}<option value="{{ c.id }}" {% if edit.tutoring_class_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
         <label>วันที่สอน <input class="in" type="date" name="class_date" value="{{ edit.class_date|date:'Y-m-d' }}"></label>
         <label>ชื่อคลิป 1 <input class="in" name="video1_label" value="{{ edit.video1_label|default:'' }}" placeholder="คลิปที่ 1"></label>
+        <label>ลิงก์ YouTube คลิป 1 <input class="in" name="video1" value="{{ edit.video1|default:'' }}" placeholder="https://youtu.be/..."></label>
         <label>ชื่อคลิป 2 <input class="in" name="video2_label" value="{{ edit.video2_label|default:'' }}" placeholder="คลิปที่ 2"></label>
+        <label>ลิงก์ YouTube คลิป 2 <input class="in" name="video2" value="{{ edit.video2|default:'' }}" placeholder="https://youtu.be/..."></label>
         <label>ชื่อคลิป 3 <input class="in" name="video3_label" value="{{ edit.video3_label|default:'' }}" placeholder="คลิปที่ 3"></label>
+        <label>ลิงก์ YouTube คลิป 3 <input class="in" name="video3" value="{{ edit.video3|default:'' }}" placeholder="https://youtu.be/..."></label>
       </div>
       <label style="display:grid;gap:4px;font-size:13px;font-weight:800;margin-top:10px">รายละเอียด (แสดงในหน้ายืนยัน)<textarea class="in" name="description" rows="2">{{ edit.description|default:'' }}</textarea></label>
       <p><label style="font-weight:800"><input type="checkbox" name="is_active" {% if not edit or edit.is_active %}checked{% endif %}> เปิดให้นักเรียนดู</label></p>
-      <button class="b">💾 บันทึก{% if not edit %} แล้วไปอัปโหลดวีดีโอ{% endif %}</button> <a class="b soft" href="/replays/admin/">ปิด</a>
+      <button class="b">💾 บันทึก</button> <a class="b soft" href="/replays/admin/">ปิด</a>
     </form>
-    {% if edit %}
-    <h3 style="margin-top:16px">📤 วีดีโอ (สูงสุด 3 ไฟล์ · .mp4 แนะนำ)</h3>
-    <div class="f">
-      {% for s in slots %}
-      <div class="slot" data-slot="{{ s.i }}">
-        <b>คลิปที่ {{ s.i }}{% if s.label %}: {{ s.label }}{% endif %}</b>
-        {% if s.file %}<div class="mut">✅ มีไฟล์แล้ว {% if s.mb %}({{ s.mb }} MB){% endif %}</div>
-          <video controls preload="metadata" style="width:100%;border-radius:10px;background:#000" src="{% url 'core:replay_video' edit.id s.i %}"></video>
-          <form method="post" onsubmit="return confirm('ลบวีดีโอนี้?')">{% csrf_token %}<input type="hidden" name="act" value="remove_video"><input type="hidden" name="id" value="{{ edit.id }}"><input type="hidden" name="slot" value="{{ s.i }}"><button class="b red">🗑 ลบวีดีโอ</button></form>
-        {% else %}<div class="mut">ยังไม่มีไฟล์</div>{% endif %}
-        <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov">
-        <button class="b up" type="button">⬆️ {% if s.file %}อัปโหลดแทนที่{% else %}อัปโหลด{% endif %}</button>
-        <div class="bar"><i></i></div><div class="mut st"></div>
-      </div>
-      {% endfor %}
-    </div>
-    {% endif %}
+    <div class="mut" style="margin-top:8px">แนะนำให้ตั้งวีดีโอใน YouTube เป็น "ไม่เป็นสาธารณะ (Unlisted)" · วางลิงก์แบบ youtube.com/watch?v=… youtu.be/… หรือ /live/… ได้</div>
   </div>
   {% endif %}
 
@@ -77,37 +64,4 @@
     </table>
   </div>
 </div>
-{% if edit %}
-<script>
-(function(){
-  const CSRF = "{{ csrf_token }}", LESSON = {{ edit.id }}, CHUNK = 8 * 1024 * 1024;
-  const rid = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
-  document.querySelectorAll(".slot").forEach(box => {
-    const btn = box.querySelector(".up"), inp = box.querySelector("input[type=file]"), bar = box.querySelector(".bar i"), st = box.querySelector(".st");
-    btn.addEventListener("click", async () => {
-      const f = inp.files[0]; if(!f){ st.textContent = "เลือกไฟล์ก่อน"; return; }
-      btn.disabled = true; const id = rid(); let off = 0, tries = 0;
-      window.onbeforeunload = () => "กำลังอัปโหลด";
-      while(off < f.size){
-        const fd = new FormData();
-        fd.append("upload_id", id); fd.append("filename", f.name); fd.append("offset", off); fd.append("total_size", f.size);
-        fd.append("slot", box.dataset.slot); fd.append("lesson", LESSON); fd.append("chunk", f.slice(off, off + CHUNK));
-        try{
-          const r = await fetch("/replays/upload-chunk/", {method: "POST", body: fd, headers: {"X-CSRFToken": CSRF}});
-          const j = await r.json();
-          if(j.offset != null && (j.ok || j.resync)){ off = j.offset; tries = 0; }
-          else throw new Error(j.message || r.status);
-        }catch(e){
-          if(++tries > 5){ st.textContent = "❌ อัปโหลดไม่สำเร็จ: " + e.message; btn.disabled = false; window.onbeforeunload = null; return; }
-          st.textContent = "เครือข่ายสะดุด กำลังลองใหม่…"; await new Promise(r => setTimeout(r, 2000 * tries)); continue;
-        }
-        bar.style.width = (off / f.size * 100).toFixed(1) + "%";
-        st.textContent = `${(off / 1048576).toFixed(0)} / ${(f.size / 1048576).toFixed(0)} MB`;
-      }
-      window.onbeforeunload = null; st.textContent = "✅ อัปโหลดเสร็จ"; setTimeout(() => location.reload(), 600);
-    });
-  });
-})();
-</script>
-{% endif %}
 {% endblock %}

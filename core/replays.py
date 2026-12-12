@@ -1,43 +1,22 @@
 """คลิปติวย้อนหลัง: students sign in with the parent's phone number, confirm,
 and the first view of a lesson deducts 1 session from their regular course.
-
-Videos are uploaded in chunks by staff and stored OUTSIDE MEDIA_ROOT (which
-is served publicly at /media/), then streamed through a session-gated view
-with HTTP Range support so the player can seek.
+Clips are YouTube links (same player as the class-video replay pages).
 """
 from __future__ import annotations
 
-import mimetypes
-import os
 import re
-import uuid
 from decimal import Decimal
 
-from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.http import Http404, HttpRequest, HttpResponse, JsonResponse, StreamingHttpResponse
+from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.views.decorators.http import require_POST
 
 from .models import Attendance, Enrollment, ReplayLesson, ReplayView, SessionAdjustment, Student, TutoringClass
 
 SESSION_KEY = "replay_student_ids"
 PHONE_KEY = "replay_phone"
-VIDEO_EXT = {".mp4", ".m4v", ".webm", ".mov"}
-CHUNK_MAX = 12 * 1024 * 1024
-TOTAL_MAX = 6 * 1024 * 1024 * 1024
-_ID_RE = re.compile(r"^[0-9a-f]{16,64}$")
-
-
-def private_root() -> str:
-    # Inside MEDIA_ROOT so it sits on the persistent disk; /media/ refuses
-    # to serve anything under "_private" (see config/urls.media_serve).
-    root = os.getenv("REPLAY_ROOT") or os.path.join(settings.MEDIA_ROOT, "_private")
-    path = os.path.join(root, "replays")
-    os.makedirs(path, exist_ok=True)
-    return path
 
 
 def _digits(s: str) -> str:
@@ -178,61 +157,6 @@ def replay_watch(request: HttpRequest, pk: int) -> HttpResponse:
     return render(request, "core/replay_watch.html", {"lesson": lesson, "student": student, "view": view})
 
 
-def replay_video(request: HttpRequest, pk: int, slot: int) -> HttpResponse:
-    lesson = get_object_or_404(ReplayLesson, pk=pk)
-    allowed = request.user.is_authenticated and request.user.is_staff
-    if not allowed:
-        student = _current_student(request)
-        allowed = bool(student and ReplayView.objects.filter(lesson=lesson, student=student).exists())
-    if not allowed or slot not in (1, 2, 3):
-        raise Http404
-    name = getattr(lesson, f"video{slot}")
-    path = os.path.join(private_root(), os.path.basename(name or ""))
-    if not name or not os.path.isfile(path):
-        raise Http404
-    return _range_response(request, path)
-
-
-def _range_response(request, path):
-    size = os.path.getsize(path)
-    ctype = mimetypes.guess_type(path)[0] or "video/mp4"
-    start, end = 0, size - 1
-    m = re.match(r"bytes=(\d*)-(\d*)", request.headers.get("Range", ""))
-    partial = bool(m)
-    if m:
-        if m.group(1):
-            start = int(m.group(1))
-            if m.group(2):
-                end = min(int(m.group(2)), size - 1)
-        elif m.group(2):
-            start = max(0, size - int(m.group(2)))
-        if start > end or start >= size:
-            r = HttpResponse(status=416)
-            r["Content-Range"] = f"bytes */{size}"
-            return r
-    length = end - start + 1
-
-    def stream():
-        with open(path, "rb") as fh:
-            fh.seek(start)
-            left = length
-            while left > 0:
-                data = fh.read(min(1024 * 512, left))
-                if not data:
-                    break
-                left -= len(data)
-                yield data
-
-    resp = StreamingHttpResponse(stream(), status=206 if partial else 200, content_type=ctype)
-    resp["Content-Length"] = str(length)
-    resp["Accept-Ranges"] = "bytes"
-    resp["Cache-Control"] = "private, no-store"
-    resp["Content-Disposition"] = "inline"
-    if partial:
-        resp["Content-Range"] = f"bytes {start}-{end}/{size}"
-    return resp
-
-
 # ---------------------------------------------------------------- staff side
 def _staff(request):
     return request.user.is_authenticated and request.user.is_staff
@@ -255,15 +179,8 @@ def replay_admin(request: HttpRequest) -> HttpResponse:
             lesson.is_active = bool(request.POST.get("is_active"))
             for i in (1, 2, 3):
                 setattr(lesson, f"video{i}_label", (request.POST.get(f"video{i}_label") or "").strip())
+                setattr(lesson, f"video{i}", (request.POST.get(f"video{i}") or "").strip()[:255])
             lesson.save()
-            return redirect(f"/replays/admin/?edit={lesson.id}")
-        if act == "remove_video":
-            lesson = get_object_or_404(ReplayLesson, pk=request.POST.get("id"))
-            slot = int(request.POST.get("slot") or 0)
-            if slot in (1, 2, 3):
-                _delete_file(getattr(lesson, f"video{slot}"))
-                setattr(lesson, f"video{slot}", "")
-                lesson.save()
             return redirect(f"/replays/admin/?edit={lesson.id}")
     edit = None
     if (request.GET.get("edit") or "").isdigit():
@@ -273,69 +190,8 @@ def replay_admin(request: HttpRequest) -> HttpResponse:
     for v in ReplayView.objects.values("lesson_id"):
         counts[v["lesson_id"]] = counts.get(v["lesson_id"], 0) + 1
     views = ReplayView.objects.select_related("lesson", "student", "enrollment__tutoring_class")[:200]
-    slots = []
-    if edit:
-        for i in (1, 2, 3):
-            f = getattr(edit, f"video{i}")
-            p = os.path.join(private_root(), f) if f else ""
-            slots.append({"i": i, "file": f, "label": getattr(edit, f"video{i}_label"),
-                          "mb": round(os.path.getsize(p) / 1048576, 1) if p and os.path.isfile(p) else None})
     return render(request, "core/replay_admin.html", {
-        "lessons": [(l, counts.get(l.id, 0)) for l in lessons], "edit": edit, "slots": slots,
+        "lessons": [(l, counts.get(l.id, 0)) for l in lessons], "edit": edit,
         "classes": TutoringClass.objects.order_by("name"), "views": views,
         "new": request.GET.get("new") == "1",
     })
-
-
-def _delete_file(name):
-    if name:
-        p = os.path.join(private_root(), os.path.basename(name))
-        try:
-            os.remove(p)
-        except OSError:
-            pass
-
-
-@require_POST
-@login_required
-def replay_upload_chunk(request: HttpRequest) -> JsonResponse:
-    """Offset-checked chunk append (same protocol as the sheet uploader):
-    the server answers with the offset it really holds so retries never
-    corrupt the file. On the last chunk the file is attached to the slot."""
-    if not _staff(request):
-        return JsonResponse({"ok": False, "message": "forbidden"}, status=403)
-    uid = (request.POST.get("upload_id") or "").lower()
-    if not _ID_RE.match(uid):
-        return JsonResponse({"ok": False, "message": "upload_id ไม่ถูกต้อง"}, status=400)
-    ext = os.path.splitext(request.POST.get("filename") or "")[1].lower()
-    if ext not in VIDEO_EXT:
-        return JsonResponse({"ok": False, "message": "รองรับไฟล์ .mp4 .m4v .webm .mov"}, status=400)
-    try:
-        offset, total = int(request.POST.get("offset")), int(request.POST.get("total_size"))
-        slot = int(request.POST.get("slot"))
-    except (TypeError, ValueError):
-        return JsonResponse({"ok": False, "message": "ข้อมูลไม่ครบ"}, status=400)
-    if slot not in (1, 2, 3) or total <= 0 or total > TOTAL_MAX:
-        return JsonResponse({"ok": False, "message": "ขนาดไฟล์/ช่องไม่ถูกต้อง"}, status=400)
-    lesson = get_object_or_404(ReplayLesson, pk=request.POST.get("lesson"))
-    chunk = request.FILES.get("chunk")
-    if not chunk or chunk.size > CHUNK_MAX:
-        return JsonResponse({"ok": False, "message": "ส่วนของไฟล์ไม่ถูกต้อง"}, status=400)
-    part = os.path.join(private_root(), f"{uid}.part")
-    cur = os.path.getsize(part) if os.path.exists(part) else 0
-    if offset != cur:
-        return JsonResponse({"ok": False, "resync": True, "offset": cur}, status=409)
-    if cur + chunk.size > total:
-        return JsonResponse({"ok": False, "message": "ข้อมูลเกินขนาดไฟล์"}, status=400)
-    with open(part, "ab") as fh:
-        for piece in chunk.chunks():
-            fh.write(piece)
-    new = os.path.getsize(part)
-    if new < total:
-        return JsonResponse({"ok": True, "offset": new, "done": False})
-    final = f"lesson{lesson.id}_v{slot}_{uuid.uuid4().hex[:10]}{ext}"
-    os.replace(part, os.path.join(private_root(), final))
-    _delete_file(getattr(lesson, f"video{slot}"))
-    setattr(lesson, f"video{slot}", final)
-    lesson.save(update_fields=[f"video{slot}"])
-    return JsonResponse({"ok": True, "offset": new, "done": True, "file": final})

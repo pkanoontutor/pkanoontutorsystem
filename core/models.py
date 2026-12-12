@@ -4069,9 +4069,9 @@ class RefundReceipt(models.Model):
 # 🎬 คลิปติวย้อนหลัง (online replay)
 # -----------------------
 class ReplayLesson(models.Model):
-    """A recorded class (up to 3 videos). Students sign in with the parent's
-    phone number, confirm, and the first view deducts 1 session from their
-    regular course. Video files live outside the public /media/ folder."""
+    """A recorded class (up to 3 YouTube clips). Students sign in with the
+    parent's phone number, confirm, and the first view deducts 1 session
+    from their regular course. video1..3 hold YouTube links (unlisted)."""
     title = models.CharField("ชื่อคลิป/หัวข้อ", max_length=255)
     description = models.TextField("รายละเอียด", blank=True)
     tutoring_class = models.ForeignKey(
@@ -4079,9 +4079,9 @@ class ReplayLesson(models.Model):
         null=True, blank=True, related_name="replay_lessons",
     )
     class_date = models.DateField("วันที่สอน", null=True, blank=True)
-    video1 = models.CharField("ไฟล์วีดีโอ 1", max_length=255, blank=True)
-    video2 = models.CharField("ไฟล์วีดีโอ 2", max_length=255, blank=True)
-    video3 = models.CharField("ไฟล์วีดีโอ 3", max_length=255, blank=True)
+    video1 = models.CharField("ลิงก์ YouTube 1", max_length=255, blank=True)
+    video2 = models.CharField("ลิงก์ YouTube 2", max_length=255, blank=True)
+    video3 = models.CharField("ลิงก์ YouTube 3", max_length=255, blank=True)
     video1_label = models.CharField("ชื่อวีดีโอ 1", max_length=120, blank=True)
     video2_label = models.CharField("ชื่อวีดีโอ 2", max_length=120, blank=True)
     video3_label = models.CharField("ชื่อวีดีโอ 3", max_length=120, blank=True)
@@ -4099,9 +4099,9 @@ class ReplayLesson(models.Model):
     def videos(self):
         out = []
         for i in (1, 2, 3):
-            f = getattr(self, f"video{i}")
-            if f:
-                out.append({"slot": i, "label": getattr(self, f"video{i}_label") or f"คลิปที่ {i}"})
+            yid = ClassVideoClip(video_url=getattr(self, f"video{i}")).youtube_id
+            if yid:
+                out.append({"slot": i, "youtube_id": yid, "label": getattr(self, f"video{i}_label") or f"คลิปที่ {i}"})
         return out
 
 

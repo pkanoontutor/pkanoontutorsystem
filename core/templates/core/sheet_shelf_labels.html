@@ -31,11 +31,15 @@
   .c-title{font-weight:600;line-height:1.25;color:#334155;max-width:100%;font-size:min(8cqh,5cqw);overflow-wrap:anywhere;}
   .c-date{position:absolute;right:3%;bottom:2%;font-size:min(4cqh,3cqw);color:#64748b;font-weight:600;}
   .bw .c-title{color:#000;}
+  [contenteditable]{outline:none;border-radius:4px;cursor:text;}
+  [contenteditable]:hover{background:#fef9c3;} [contenteditable]:focus{background:#fef08a;}
+  .card.edited::after{content:"✎";position:absolute;left:3%;top:2%;font-size:min(5cqh,4cqw);color:#ca8a04;}
   @media print{
     @page{size:A4 portrait;margin:0;}
     body *{visibility:hidden;}
     #pages,#pages *{visibility:visible;}
     #pages{position:absolute;left:0;top:0;}
+    [contenteditable]{background:none!important;} .card.edited::after{display:none;}
     .preview-box{background:none;padding:0;}
     .page{box-shadow:none;margin:0;break-after:page;}
   }
@@ -68,6 +72,7 @@
         <label>บัตรละ <input type="number" class="sel" id="copies" min="1" max="20" value="1" style="width:56px"> ใบ</label>
       </div>
       <div class="row"><button class="btn" type="button" onclick="window.print()">🖨️ ปรินท์</button><span class="muted" id="countInfo"></span></div>
+      <div class="muted">✏️ คลิกที่ข้อความในบัตรด้านขวาเพื่อแก้ไขได้เลย (รหัส / วิชา-ชั้น / ชื่อชีท / วันที่) · ระบบจำที่แก้ไว้ <button class="btn soft" type="button" id="resetEdits" style="padding:4px 9px;">↺ ล้างที่แก้ไขทั้งหมด</button></div>
     </div>
     <div class="panel">
       <h3>📚 เลือกชีท</h3>
@@ -92,6 +97,8 @@
   const esc = v => String(v == null ? "" : v).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   const GRID = {1:[1,1],2:[1,2],4:[2,2],6:[2,3],8:[2,4],9:[3,3],10:[2,5],12:[3,4],15:[3,5],16:[4,4],18:[3,6],20:[4,5],21:[3,7],24:[4,6]};
   const picked = new Set();
+  let edits = {}; try{ edits = JSON.parse(localStorage.getItem("sheetLabelEdits") || "{}"); }catch(e){}
+  const saveEdits = () => { try{ localStorage.setItem("sheetLabelEdits", JSON.stringify(edits)); }catch(e){} };
   let saved = []; try{ saved = JSON.parse(localStorage.getItem("sheetLabelPick") || "[]"); }catch(e){}
   saved.forEach(id => { if(SHEETS.some(s => s.id === id)) picked.add(id); });
   const today = new Date(), dateStr = "ปรินท์ " + today.getDate() + "/" + (today.getMonth() + 1) + "/" + (today.getFullYear() + 543);
@@ -136,15 +143,31 @@
       html += `<div class="page${land ? " land" : ""}" style="grid-template-columns:repeat(${c},1fr);grid-template-rows:repeat(${r},1fr);">`;
       for(let i = 0; i < n; i++){
         const s = items[p * n + i];
-        html += s ? `<div class="card"><div class="c-code">${esc(s.code)}</div><div class="c-sub">${esc(s.subject)} ${esc(s.grade)}</div>`
-          + (showT && s.title ? `<div class="c-title">${esc(s.title)}</div>` : "") + (showD ? `<div class="c-date">${dateStr}</div>` : "") + `</div>`
-          : `<div class="card empty"></div>`;
+        if(s){
+          const e = edits[s.id] || {};
+          const v = (f, d) => esc(e[f] != null ? e[f] : d);
+          html += `<div class="card${edits[s.id] ? " edited" : ""}" data-sid="${s.id}">`
+            + `<div class="c-code" contenteditable="plaintext-only" data-f="code">${v("code", s.code)}</div>`
+            + `<div class="c-sub" contenteditable="plaintext-only" data-f="sub">${v("sub", s.subject + " " + s.grade)}</div>`
+            + (showT ? `<div class="c-title" contenteditable="plaintext-only" data-f="title">${v("title", s.title)}</div>` : "")
+            + (showD ? `<div class="c-date" contenteditable="plaintext-only" data-f="date">${v("date", dateStr)}</div>` : "") + `</div>`;
+        } else html += `<div class="card empty"></div>`;
       }
       html += `</div>`;
     }
     $("pages").innerHTML = html;
     requestAnimationFrame(fitTitles);
   }
+  // edits apply to every copy of that sheet's card and are remembered
+  $("pages").addEventListener("input", ev => {
+    const f = ev.target.dataset && ev.target.dataset.f, card = ev.target.closest(".card"); if(!f || !card) return;
+    const sid = card.dataset.sid; edits[sid] = edits[sid] || {}; edits[sid][f] = ev.target.innerText.trim();
+    saveEdits(); card.classList.add("edited");
+    document.querySelectorAll(`.card[data-sid="${sid}"] [data-f="${f}"]`).forEach(x => { if(x !== ev.target) x.innerText = edits[sid][f]; });
+    if(f === "title") fitTitles();
+  });
+  $("pages").addEventListener("keydown", ev => { if(ev.key === "Enter" && ev.target.dataset.f !== "title"){ ev.preventDefault(); ev.target.blur(); } });
+  $("resetEdits").addEventListener("click", () => { if(!confirm("ล้างข้อความที่แก้ไขในบัตรทั้งหมด?")) return; edits = {}; saveEdits(); renderPages(); });
   renderList(); renderPages();
 })();
 </script>

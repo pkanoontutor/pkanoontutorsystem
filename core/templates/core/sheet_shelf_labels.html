@@ -1,0 +1,151 @@
+{% extends "core/base.html" %}
+{% block title %}บัตรติดชั้นวางชีท{% endblock %}
+{% block head %}
+<style>
+  .sl-wrap{max-width:1300px;margin:0 auto;display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:14px;align-items:start;}
+  .sl-hero{grid-column:1/-1;background:linear-gradient(120deg,#0f766e,#22c55e);color:#fff;border-radius:20px;padding:16px 20px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center;}
+  .sl-hero h1{margin:0;font-size:22px;font-weight:1000;} .sl-hero p{margin:4px 0 0;font-size:13px;font-weight:700;color:#dcfce7;}
+  .sl-hero a{color:#fff;font-weight:800;font-size:13px;margin-left:10px;}
+  .panel{background:#fff;border-radius:16px;padding:12px;box-shadow:0 4px 14px rgba(15,23,42,.07);display:grid;gap:8px;}
+  .panel h3{margin:0;font-size:15px;font-weight:900;color:#334155;}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;font-weight:700;color:#334155;}
+  .sel,.inp{border:1px solid #cbd5e1;border-radius:10px;padding:7px 9px;font:inherit;font-size:13px;font-weight:700;}
+  .inp{flex:1;min-width:120px;}
+  .list{max-height:52vh;overflow:auto;border:1px solid #e2e8f0;border-radius:12px;}
+  .it{display:flex;gap:8px;align-items:flex-start;padding:6px 9px;border-bottom:1px solid #f1f5f9;font-size:13px;cursor:pointer;}
+  .it:has(input:checked){background:#f0fdf4;}
+  .it b{white-space:nowrap;} .it small{color:#64748b;font-weight:700;}
+  .btn{border:0;border-radius:10px;padding:8px 14px;font:inherit;font-size:13px;font-weight:900;cursor:pointer;background:#0f766e;color:#fff;}
+  .btn.soft{background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;}
+  .muted{font-size:12px;color:#64748b;font-weight:700;}
+  .preview-box{background:#e2e8f0;border-radius:16px;padding:14px;overflow:auto;}
+  /* ---------- A4 pages ---------- */
+  .page{width:210mm;height:297mm;background:#fff;box-sizing:border-box;padding:8mm;margin:0 auto 14px;box-shadow:0 6px 20px rgba(15,23,42,.18);
+        display:grid;gap:0;}
+  .page.land{width:297mm;height:210mm;}
+  .card{border:1px dashed #94a3b8;box-sizing:border-box;padding:4%;position:relative;overflow:hidden;container-type:size;
+        display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:2cqh;}
+  .card.empty{border-color:#e2e8f0;}
+  .c-code{font-weight:900;line-height:1;font-size:min(22cqh,13cqw);letter-spacing:.02em;color:#000;}
+  .c-sub{font-weight:800;line-height:1.15;font-size:min(13cqh,8cqw);color:#000;}
+  .c-title{font-weight:600;line-height:1.25;color:#334155;max-width:100%;font-size:min(8cqh,5cqw);overflow-wrap:anywhere;}
+  .c-date{position:absolute;right:3%;bottom:2%;font-size:min(4cqh,3cqw);color:#64748b;font-weight:600;}
+  .bw .c-title{color:#000;}
+  @media print{
+    @page{size:A4 portrait;margin:0;}
+    body *{visibility:hidden;}
+    #pages,#pages *{visibility:visible;}
+    #pages{position:absolute;left:0;top:0;}
+    .preview-box{background:none;padding:0;}
+    .page{box-shadow:none;margin:0;break-after:page;}
+  }
+  @media(max-width:900px){.sl-wrap{grid-template-columns:1fr;}}
+</style>
+<style id="pageOrient"></style>
+{% endblock %}
+{% block content %}
+<div class="sl-wrap">
+  <div class="sl-hero">
+    <div><h1>🏷️ บัตรติดชั้นวางชีท</h1><p>เลือกชีทจากระบบ เลือกจำนวนช่องต่อ A4 แล้วกดปรินท์ — ขนาดตัวอักษรปรับตามขนาดช่องให้อัตโนมัติ</p></div>
+    <div><a href="/announcements/">📢 สร้างประกาศ</a><a href="/sheet-inventory/">📦 คลังชีท</a><a href="/pkanoon-admin-tool/">← Admin Tool</a></div>
+  </div>
+
+  <div style="display:grid;gap:12px;">
+    <div class="panel">
+      <h3>⚙️ รูปแบบ</h3>
+      <div class="row">ช่องต่อ A4
+        <select class="sel" id="perPage">
+          <option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="6">6</option>
+          <option value="8" selected>8</option><option value="9">9</option><option value="10">10</option><option value="12">12</option>
+          <option value="15">15</option><option value="16">16</option><option value="18">18</option><option value="20">20</option>
+          <option value="21">21</option><option value="24">24</option>
+        </select>
+        <select class="sel" id="orient"><option value="p">แนวตั้ง</option><option value="l">แนวนอน</option></select>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="showTitle" checked> แสดงชื่อชีท</label>
+        <label><input type="checkbox" id="showDate" checked> วันที่ปรินท์</label>
+        <label>บัตรละ <input type="number" class="sel" id="copies" min="1" max="20" value="1" style="width:56px"> ใบ</label>
+      </div>
+      <div class="row"><button class="btn" type="button" onclick="window.print()">🖨️ ปรินท์</button><span class="muted" id="countInfo"></span></div>
+    </div>
+    <div class="panel">
+      <h3>📚 เลือกชีท</h3>
+      <div class="row">
+        <select class="sel" id="fGrade"><option value="">ทุกระดับชั้น</option></select>
+        <select class="sel" id="fSubject"><option value="">ทุกวิชา</option></select>
+        <label><input type="checkbox" id="fActive" checked> เฉพาะที่เปิดใช้งาน</label>
+      </div>
+      <div class="row"><input class="inp" id="q" placeholder="ค้นหารหัส / ชื่อชีท"></div>
+      <div class="row"><button class="btn soft" type="button" id="allBtn">เลือกทั้งหมดที่แสดง</button><button class="btn soft" type="button" id="noneBtn">ล้างที่เลือก</button></div>
+      <div class="list" id="list"></div>
+    </div>
+  </div>
+
+  <div class="preview-box"><div id="pages"></div></div>
+</div>
+{{ sheets|json_script:"sheetData" }}
+<script>
+(function(){
+  const SHEETS = JSON.parse(document.getElementById("sheetData").textContent);
+  const $ = id => document.getElementById(id);
+  const esc = v => String(v == null ? "" : v).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const GRID = {1:[1,1],2:[1,2],4:[2,2],6:[2,3],8:[2,4],9:[3,3],10:[2,5],12:[3,4],15:[3,5],16:[4,4],18:[3,6],20:[4,5],21:[3,7],24:[4,6]};
+  const picked = new Set();
+  let saved = []; try{ saved = JSON.parse(localStorage.getItem("sheetLabelPick") || "[]"); }catch(e){}
+  saved.forEach(id => { if(SHEETS.some(s => s.id === id)) picked.add(id); });
+  const today = new Date(), dateStr = "ปรินท์ " + today.getDate() + "/" + (today.getMonth() + 1) + "/" + (today.getFullYear() + 543);
+
+  [...new Set(SHEETS.map(s => s.grade).filter(Boolean))].forEach(g => $("fGrade").insertAdjacentHTML("beforeend", `<option>${esc(g)}</option>`));
+  [...new Set(SHEETS.map(s => s.subject).filter(Boolean))].sort().forEach(g => $("fSubject").insertAdjacentHTML("beforeend", `<option>${esc(g)}</option>`));
+
+  function visible(){
+    const g = $("fGrade").value, sub = $("fSubject").value, q = $("q").value.trim().toLowerCase(), act = $("fActive").checked;
+    return SHEETS.filter(s => (!g || s.grade === g) && (!sub || s.subject === sub) && (!act || s.active)
+      && (!q || (s.code + " " + s.title).toLowerCase().includes(q)));
+  }
+  function renderList(){
+    $("list").innerHTML = visible().map(s => `<label class="it"><input type="checkbox" data-id="${s.id}" ${picked.has(s.id) ? "checked" : ""}>
+      <span><b>${esc(s.code)}</b> · ${esc(s.subject)} ${esc(s.grade)}<br><small>${esc(s.title)}</small></span></label>`).join("") || '<div class="it muted">ไม่พบชีท</div>';
+  }
+  function persist(){ try{ localStorage.setItem("sheetLabelPick", JSON.stringify([...picked])); }catch(e){} }
+  $("list").addEventListener("change", e => { const id = +e.target.dataset.id; if(!id) return; e.target.checked ? picked.add(id) : picked.delete(id); persist(); renderPages(); });
+  $("allBtn").addEventListener("click", () => { visible().forEach(s => picked.add(s.id)); persist(); renderList(); renderPages(); });
+  $("noneBtn").addEventListener("click", () => { picked.clear(); persist(); renderList(); renderPages(); });
+  ["fGrade", "fSubject", "fActive", "q"].forEach(id => $(id).addEventListener("input", renderList));
+  ["perPage", "orient", "showTitle", "showDate", "copies"].forEach(id => $(id).addEventListener("input", renderPages));
+
+  function fitTitles(){
+    document.querySelectorAll(".card .c-title").forEach(t => {
+      t.style.fontSize = "";
+      const card = t.closest(".card");
+      let fs = parseFloat(getComputedStyle(t).fontSize), guard = 0;
+      while(card.scrollHeight > card.clientHeight + 1 && fs > 5 && guard++ < 60){ fs *= 0.93; t.style.fontSize = fs + "px"; }
+    });
+  }
+  function renderPages(){
+    const n = +$("perPage").value, land = $("orient").value === "l";
+    let [c, r] = GRID[n] || [2, 4]; if(land) [c, r] = [r, c];
+    $("pageOrient").textContent = "@media print{@page{size:A4 " + (land ? "landscape" : "portrait") + ";margin:0}}";
+    const copies = Math.max(1, Math.min(20, +$("copies").value || 1));
+    const items = []; SHEETS.filter(s => picked.has(s.id)).forEach(s => { for(let i = 0; i < copies; i++) items.push(s); });
+    $("countInfo").textContent = items.length ? `${items.length} บัตร · ${Math.ceil(items.length / n)} หน้า A4` : "ยังไม่ได้เลือกชีท";
+    const showT = $("showTitle").checked, showD = $("showDate").checked;
+    let html = "";
+    for(let p = 0; p < Math.max(1, Math.ceil(items.length / n)); p++){
+      html += `<div class="page${land ? " land" : ""}" style="grid-template-columns:repeat(${c},1fr);grid-template-rows:repeat(${r},1fr);">`;
+      for(let i = 0; i < n; i++){
+        const s = items[p * n + i];
+        html += s ? `<div class="card"><div class="c-code">${esc(s.code)}</div><div class="c-sub">${esc(s.subject)} ${esc(s.grade)}</div>`
+          + (showT && s.title ? `<div class="c-title">${esc(s.title)}</div>` : "") + (showD ? `<div class="c-date">${dateStr}</div>` : "") + `</div>`
+          : `<div class="card empty"></div>`;
+      }
+      html += `</div>`;
+    }
+    $("pages").innerHTML = html;
+    requestAnimationFrame(fitTitles);
+  }
+  renderList(); renderPages();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "core/replay_base.html" %}
+{% block content %}
+{% if pick %}
+<div class="card"><h1>เลือกนักเรียน</h1><p class="muted">เบอร์นี้มีนักเรียนหลายคน</p>
+  {% for s in students %}<p><a class="btn soft" style="width:100%" href="?student={{ s.id }}">น้อง{{ s.nickname|default:s.full_name }} <span class="muted">({{ s.full_name }})</span></a></p>{% endfor %}
+</div>
+{% else %}
+<div class="card">
+  <h1>สวัสดีน้อง{{ student.nickname|default:student.full_name }} 👋</h1>
+  <div class="muted">ชั่วโมงเรียนคงเหลือ: <b style="color:#166534;font-size:18px">{{ remaining|floatformat:"-1" }}</b> ครั้ง
+  {% if students|length > 1 %} · {% for s in students %}{% if s.id != student.id %}<a href="?student={{ s.id }}">สลับเป็นน้อง{{ s.nickname|default:s.full_name }}</a> {% endif %}{% endfor %}{% endif %}</div>
+  <div class="muted" style="margin-top:4px">ดูคลิปครั้งแรกจะหักชั่วโมงเรียน 1 ครั้ง · ดูซ้ำคลิปเดิมไม่หักเพิ่ม</div>
+</div>
+{% for r in rows %}
+<div class="card" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+  <div><h2>{{ r.lesson.title }}</h2>
+    <div class="muted">{% if r.lesson.class_date %}สอนวันที่ {{ r.lesson.class_date|date:"j/n/Y" }} · {% endif %}{% if r.lesson.tutoring_class %}{{ r.lesson.tutoring_class.name }} · {% endif %}{{ r.lesson.videos|length }} คลิป</div>
+    {% if r.seen %}<span class="badge" style="background:#dcfce7;color:#166534">✅ เปิดดูแล้ว (หักแล้ว)</span>{% endif %}
+  </div>
+  {% if r.seen %}<a class="btn" href="{% url 'core:replay_watch' r.lesson.id %}">▶ ดูต่อ</a>
+  {% else %}<a class="btn" href="{% url 'core:replay_confirm' r.lesson.id %}">▶ เข้าดู</a>{% endif %}
+</div>
+{% empty %}<div class="card muted">ยังไม่มีคลิปย้อนหลัง</div>{% endfor %}
+{% endif %}
+{% endblock %}

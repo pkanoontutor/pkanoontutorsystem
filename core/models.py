@@ -4063,3 +4063,65 @@ class RefundReceipt(models.Model):
 
     def __str__(self) -> str:
         return f"{self.refund_no} {self.recipient_name} {self.amount}"
+
+
+# -----------------------
+# 🎬 คลิปติวย้อนหลัง (online replay)
+# -----------------------
+class ReplayLesson(models.Model):
+    """A recorded class (up to 3 videos). Students sign in with the parent's
+    phone number, confirm, and the first view deducts 1 session from their
+    regular course. Video files live outside the public /media/ folder."""
+    title = models.CharField("ชื่อคลิป/หัวข้อ", max_length=255)
+    description = models.TextField("รายละเอียด", blank=True)
+    tutoring_class = models.ForeignKey(
+        TutoringClass, verbose_name="คลาส (ถ้ามี)", on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="replay_lessons",
+    )
+    class_date = models.DateField("วันที่สอน", null=True, blank=True)
+    video1 = models.CharField("ไฟล์วีดีโอ 1", max_length=255, blank=True)
+    video2 = models.CharField("ไฟล์วีดีโอ 2", max_length=255, blank=True)
+    video3 = models.CharField("ไฟล์วีดีโอ 3", max_length=255, blank=True)
+    video1_label = models.CharField("ชื่อวีดีโอ 1", max_length=120, blank=True)
+    video2_label = models.CharField("ชื่อวีดีโอ 2", max_length=120, blank=True)
+    video3_label = models.CharField("ชื่อวีดีโอ 3", max_length=120, blank=True)
+    is_active = models.BooleanField("เปิดให้ดู", default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "Replay Lesson"
+        verbose_name_plural = "Replay Lessons"
+        ordering = ("-class_date", "-created_at")
+
+    def __str__(self) -> str:
+        return self.title
+
+    def videos(self):
+        out = []
+        for i in (1, 2, 3):
+            f = getattr(self, f"video{i}")
+            if f:
+                out.append({"slot": i, "label": getattr(self, f"video{i}_label") or f"คลิปที่ {i}"})
+        return out
+
+
+class ReplayView(models.Model):
+    """First view of a replay by a student = 1 session deducted (once)."""
+    lesson = models.ForeignKey(ReplayLesson, on_delete=models.PROTECT, related_name="views")
+    student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="replay_views")
+    enrollment = models.ForeignKey(Enrollment, on_delete=models.PROTECT, related_name="replay_views")
+    attendance = models.ForeignKey(Attendance, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    adjustment = models.ForeignKey(SessionAdjustment, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    phone = models.CharField("เบอร์ที่ใช้เข้า", max_length=50, blank=True)
+    viewed_at = models.DateTimeField(default=timezone.now)
+    last_seen_at = models.DateTimeField(default=timezone.now)
+    open_count = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        verbose_name = "Replay View"
+        verbose_name_plural = "Replay Views"
+        ordering = ("-viewed_at",)
+        constraints = [models.UniqueConstraint(fields=["lesson", "student"], name="uniq_replay_view_per_student")]
+
+    def __str__(self) -> str:
+        return f"{self.lesson} | {self.student}"

@@ -1,0 +1,113 @@
+{% extends "core/base.html" %}
+{% block title %}คลิปติวย้อนหลัง (หลังบ้าน){% endblock %}
+{% block head %}
+<style>
+  .rp{max-width:1100px;margin:0 auto;display:grid;gap:14px;}
+  .hero{background:linear-gradient(120deg,#7c3aed,#ec4899);color:#fff;border-radius:20px;padding:16px 20px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;}
+  .hero h1{margin:0;font-size:22px;} .hero a{color:#fff;font-weight:800;font-size:13px;margin-left:10px;}
+  .pn{background:#fff;border-radius:16px;padding:14px;box-shadow:0 4px 14px rgba(15,23,42,.07);}
+  .pn h3{margin:0 0 8px;font-size:16px;}
+  table{width:100%;border-collapse:collapse;font-size:13px;} td,th{padding:7px;border-bottom:1px solid #f1f5f9;text-align:left;}
+  .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;}
+  .f label{display:grid;gap:4px;font-size:13px;font-weight:800;color:#334155;}
+  .in{border:1px solid #cbd5e1;border-radius:10px;padding:8px;font:inherit;font-size:14px;}
+  .b{border:0;border-radius:10px;padding:8px 14px;font:inherit;font-weight:900;font-size:13px;background:#7c3aed;color:#fff;cursor:pointer;text-decoration:none;display:inline-block;}
+  .b.soft{background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;} .b.red{background:#fee2e2;color:#991b1b;}
+  .slot{border:1px dashed #c4b5fd;border-radius:14px;padding:12px;display:grid;gap:8px;}
+  .bar{height:10px;background:#ede9fe;border-radius:99px;overflow:hidden;} .bar i{display:block;height:100%;width:0;background:#7c3aed;}
+  .mut{font-size:12px;color:#64748b;font-weight:700;}
+</style>
+{% endblock %}
+{% block content %}
+<div class="rp">
+  <div class="hero"><div><h1>🎬 คลิปติวย้อนหลัง (หลังบ้าน)</h1><div style="font-size:13px;font-weight:700">อัปโหลดได้ 3 วีดีโอต่อหัวข้อ · นักเรียนเข้าดูที่ <b>www.pkanoontutor.com/replay/</b> ด้วยเบอร์ผู้ปกครอง · เปิดดูครั้งแรกหัก 1 ครั้ง</div></div>
+    <div><a href="/replay/" target="_blank">👀 หน้านักเรียน</a><a href="/pkanoon-admin-tool/">← Admin Tool</a></div></div>
+
+  {% if edit or new %}
+  <div class="pn">
+    <h3>{% if edit %}✏️ แก้ไข: {{ edit.title }}{% else %}➕ เพิ่มหัวข้อใหม่{% endif %}</h3>
+    <form method="post">{% csrf_token %}<input type="hidden" name="act" value="save">{% if edit %}<input type="hidden" name="id" value="{{ edit.id }}">{% endif %}
+      <div class="f">
+        <label>ชื่อหัวข้อ <input class="in" name="title" value="{{ edit.title|default:'' }}" required placeholder="เช่น ป.6 คณิต เศษส่วน (เสาร์ 12 ธ.ค.)"></label>
+        <label>คลาส (ไม่บังคับ) <select class="in" name="tutoring_class"><option value="">— ทุกคลาส —</option>{% for c in classes %}<option value="{{ c.id }}" {% if edit.tutoring_class_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+        <label>วันที่สอน <input class="in" type="date" name="class_date" value="{{ edit.class_date|date:'Y-m-d' }}"></label>
+        <label>ชื่อคลิป 1 <input class="in" name="video1_label" value="{{ edit.video1_label|default:'' }}" placeholder="คลิปที่ 1"></label>
+        <label>ชื่อคลิป 2 <input class="in" name="video2_label" value="{{ edit.video2_label|default:'' }}" placeholder="คลิปที่ 2"></label>
+        <label>ชื่อคลิป 3 <input class="in" name="video3_label" value="{{ edit.video3_label|default:'' }}" placeholder="คลิปที่ 3"></label>
+      </div>
+      <label style="display:grid;gap:4px;font-size:13px;font-weight:800;margin-top:10px">รายละเอียด (แสดงในหน้ายืนยัน)<textarea class="in" name="description" rows="2">{{ edit.description|default:'' }}</textarea></label>
+      <p><label style="font-weight:800"><input type="checkbox" name="is_active" {% if not edit or edit.is_active %}checked{% endif %}> เปิดให้นักเรียนดู</label></p>
+      <button class="b">💾 บันทึก{% if not edit %} แล้วไปอัปโหลดวีดีโอ{% endif %}</button> <a class="b soft" href="/replays/admin/">ปิด</a>
+    </form>
+    {% if edit %}
+    <h3 style="margin-top:16px">📤 วีดีโอ (สูงสุด 3 ไฟล์ · .mp4 แนะนำ)</h3>
+    <div class="f">
+      {% for s in slots %}
+      <div class="slot" data-slot="{{ s.i }}">
+        <b>คลิปที่ {{ s.i }}{% if s.label %}: {{ s.label }}{% endif %}</b>
+        {% if s.file %}<div class="mut">✅ มีไฟล์แล้ว {% if s.mb %}({{ s.mb }} MB){% endif %}</div>
+          <video controls preload="metadata" style="width:100%;border-radius:10px;background:#000" src="{% url 'core:replay_video' edit.id s.i %}"></video>
+          <form method="post" onsubmit="return confirm('ลบวีดีโอนี้?')">{% csrf_token %}<input type="hidden" name="act" value="remove_video"><input type="hidden" name="id" value="{{ edit.id }}"><input type="hidden" name="slot" value="{{ s.i }}"><button class="b red">🗑 ลบวีดีโอ</button></form>
+        {% else %}<div class="mut">ยังไม่มีไฟล์</div>{% endif %}
+        <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.m4v,.webm,.mov">
+        <button class="b up" type="button">⬆️ {% if s.file %}อัปโหลดแทนที่{% else %}อัปโหลด{% endif %}</button>
+        <div class="bar"><i></i></div><div class="mut st"></div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <div class="pn">
+    <h3>📚 หัวข้อทั้งหมด <a class="b" href="?new=1" style="float:right">➕ เพิ่มหัวข้อ</a></h3>
+    <table><tr><th>หัวข้อ</th><th>คลาส</th><th>วันที่สอน</th><th>วีดีโอ</th><th>คนดู</th><th>สถานะ</th><th></th></tr>
+      {% for l, n in lessons %}<tr><td><b>{{ l.title }}</b></td><td>{{ l.tutoring_class.name|default:"ทุกคลาส" }}</td><td>{{ l.class_date|date:"j/n/Y"|default:"-" }}</td>
+        <td>{{ l.videos|length }}/3</td><td>{{ n }}</td><td>{% if l.is_active %}🟢 เปิด{% else %}⚪ ปิด{% endif %}</td><td><a class="b soft" href="?edit={{ l.id }}">แก้ไข</a></td></tr>
+      {% empty %}<tr><td colspan="7" class="mut">ยังไม่มีหัวข้อ</td></tr>{% endfor %}
+    </table>
+  </div>
+
+  <div class="pn">
+    <h3>👀 ประวัติการเข้าดู (หักชั่วโมงแล้ว)</h3>
+    <table><tr><th>เวลาที่เปิดครั้งแรก</th><th>นักเรียน</th><th>หัวข้อ</th><th>หักจากคอร์ส</th><th>เปิดซ้ำ</th><th>เบอร์</th></tr>
+      {% for v in views %}<tr><td>{{ v.viewed_at|date:"j/n/Y H:i" }}</td><td>{{ v.student.nickname|default:v.student.full_name }} <span class="mut">{{ v.student.student_code }}</span></td><td>{{ v.lesson.title }}</td>
+        <td>{{ v.enrollment.tutoring_class.name }}{% if v.adjustment_id %} <span class="mut">(ปรับลด)</span>{% endif %}</td><td>{{ v.open_count }}</td><td>{{ v.phone }}</td></tr>
+      {% empty %}<tr><td colspan="6" class="mut">ยังไม่มีการเข้าดู</td></tr>{% endfor %}
+    </table>
+  </div>
+</div>
+{% if edit %}
+<script>
+(function(){
+  const CSRF = "{{ csrf_token }}", LESSON = {{ edit.id }}, CHUNK = 8 * 1024 * 1024;
+  const rid = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, "0")).join("");
+  document.querySelectorAll(".slot").forEach(box => {
+    const btn = box.querySelector(".up"), inp = box.querySelector("input[type=file]"), bar = box.querySelector(".bar i"), st = box.querySelector(".st");
+    btn.addEventListener("click", async () => {
+      const f = inp.files[0]; if(!f){ st.textContent = "เลือกไฟล์ก่อน"; return; }
+      btn.disabled = true; const id = rid(); let off = 0, tries = 0;
+      window.onbeforeunload = () => "กำลังอัปโหลด";
+      while(off < f.size){
+        const fd = new FormData();
+        fd.append("upload_id", id); fd.append("filename", f.name); fd.append("offset", off); fd.append("total_size", f.size);
+        fd.append("slot", box.dataset.slot); fd.append("lesson", LESSON); fd.append("chunk", f.slice(off, off + CHUNK));
+        try{
+          const r = await fetch("/replays/upload-chunk/", {method: "POST", body: fd, headers: {"X-CSRFToken": CSRF}});
+          const j = await r.json();
+          if(j.offset != null && (j.ok || j.resync)){ off = j.offset; tries = 0; }
+          else throw new Error(j.message || r.status);
+        }catch(e){
+          if(++tries > 5){ st.textContent = "❌ อัปโหลดไม่สำเร็จ: " + e.message; btn.disabled = false; window.onbeforeunload = null; return; }
+          st.textContent = "เครือข่ายสะดุด กำลังลองใหม่…"; await new Promise(r => setTimeout(r, 2000 * tries)); continue;
+        }
+        bar.style.width = (off / f.size * 100).toFixed(1) + "%";
+        st.textContent = `${(off / 1048576).toFixed(0)} / ${(f.size / 1048576).toFixed(0)} MB`;
+      }
+      window.onbeforeunload = null; st.textContent = "✅ อัปโหลดเสร็จ"; setTimeout(() => location.reload(), 600);
+    });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

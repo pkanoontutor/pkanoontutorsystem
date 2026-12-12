@@ -14,7 +14,9 @@ def media_serve(request, path: str):
     This avoids relying on django.conf.urls.static.static(), which is meant for dev.
     """
     # Normalize path to avoid path traversal
-    safe_path = os.path.normpath(path).lstrip("/")
+    safe_path = os.path.normpath(path).lstrip("/\\")
+    if safe_path.replace("\\", "/").split("/")[0] in ("_private", "_upload_tmp", "sheet_chunks") or safe_path.startswith(".."):
+        raise Http404("Media not found")
 
     full_path = os.path.join(settings.MEDIA_ROOT, safe_path)
 

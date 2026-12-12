@@ -75,6 +75,8 @@
           <option value="1080x1350">แนวตั้ง 4:5 1080×1350 (IG/FB)</option>
           <option value="1080x1920">สตอรี่ 9:16 1080×1920</option>
           <option value="1920x1080">แนวนอน 16:9 1920×1080</option>
+          <option value="2480x3508">A4 แนวตั้ง (ปรินท์ 300dpi) 2480×3508</option>
+          <option value="3508x2480">A4 แนวนอน (ปรินท์ 300dpi) 3508×2480</option>
           <option value="1240x1754">A4 แนวตั้ง 1240×1754</option>
           <option value="1754x1240">A4 แนวนอน 1754×1240</option>
           <option value="2000x2000">สี่เหลี่ยม 2000×2000 (ละเอียด)</option>
@@ -96,7 +98,11 @@
           <option>Kanit</option><option>Prompt</option><option>Mitr</option><option>Sarabun</option><option>Noto Sans Thai</option><option>Chakra Petch</option>
         </select>
         <label><input type="checkbox" id="showLogo"> โลโก้</label>
-        <label>ขนาดโลโก้ <input type="range" id="logoSize" min="40" max="200" step="5"></label>
+        <label>ขนาดโลโก้ <input type="range" id="logoSize" min="10" max="400" step="5"></label>
+        <label><input type="checkbox" id="logoFree"> โลโก้ลอยอิสระ (ไม่ดันเนื้อหา)</label>
+      </div>
+      <div class="an-hint">คลิกโลโก้แล้วลากเพื่อย้าย · ลากมุมขวาล่าง (จุดสีฟ้า) หรือหมุนลูกกลิ้งเมาส์บนโลโก้เพื่อย่อ/ขยาย · ดับเบิลคลิกเพื่อกลับตำแหน่งเดิม</div>
+      <div class="an-row">
       </div>
     </div>
 
@@ -104,6 +110,7 @@
       <h3>🎨 กรอบและสี</h3>
       <div class="an-row">
         <label><input type="checkbox" id="showFrame"> แสดงกรอบ</label>
+        <label style="background:#f1f5f9;border-radius:8px;padding:3px 8px;"><input type="checkbox" id="bw"> 🖨️ ขาวดำสำหรับปรินท์เลเซอร์ (โลโก้สีเดิม)</label>
         <label>กรอบนอก <input type="color" class="an-color" id="cOuter"></label>
         <label>กรอบใน <input type="color" class="an-color" id="cMid"></label>
         <label>พื้นหลัง <input type="color" class="an-color" id="cInner"></label>
@@ -140,6 +147,7 @@
     <div class="an-row">
       <button class="an-btn pri" id="dl">⬇️ ดาวน์โหลด PNG</button>
       <button class="an-btn" id="dlJpg">⬇️ JPG</button>
+      <button class="an-btn" id="printBtn">🖨️ ปรินท์</button>
       <button class="an-btn" id="copy">📋 คัดลอกรูป</button>
       <button class="an-btn" id="resetPos">↺ คืนตำแหน่งทั้งหมด</button>
       <span class="an-hint" id="fitInfo"></span>
@@ -172,7 +180,7 @@
         {id: nid(), type: "paragraph", text: "เนื้อหาประกาศตัวบาง", color: "", size: 100, align: "left"},
       ],
       autoFit: true, bodySize: 60, vAlign: "top", lineH: 145, font: "Kanit",
-      showLogo: true, logoSize: 100, showFrame: true,
+      showLogo: true, logoSize: 100, showFrame: true, logoFree: false, bw: false,
       cOuter: "#7ab648", cMid: "#ffd54f", cInner: "#ffffff", cText: "#111111",
       offsets: {},
     };
@@ -267,7 +275,7 @@
     if(S.showLogo && logo.complete && logo.naturalWidth){
       const lh = g.m * 0.11 * S.logoSize / 100, lw = lh * logo.naturalWidth / logo.naturalHeight;
       els.push({key: "logo", kind: "logo", x: g.W / 2 - lw / 2, y, w: lw, h: lh});
-      y += lh + g.m * 0.02;
+      y += S.logoFree ? g.pad : lh + g.m * 0.02;
     } else y += g.pad;
     if(S.title.trim()){
       let px = g.m * 0.075 * S.titleSize / 100;
@@ -320,7 +328,16 @@
     const {g, els} = layout(); layoutCache = els;
     if(cv.width !== g.W) cv.width = g.W; if(cv.height !== g.H) cv.height = g.H;
     ctx.clearRect(0, 0, g.W, g.H);
-    if(S.showFrame){
+    if(S.bw){
+      // laser print: white paper, black lines/text only (logo keeps its colours)
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, g.W, g.H);
+      if(S.showFrame){
+        ctx.save(); ctx.strokeStyle = "#000"; ctx.lineWidth = Math.max(3, g.m * 0.005);
+        rr(g.f.o, g.f.o, g.W - 2 * g.f.o, g.H - 2 * g.f.o, g.f.r * 1.15); ctx.stroke();
+        ctx.lineWidth = Math.max(2, g.m * 0.0025);
+        rr(g.inner.x, g.inner.y, g.inner.w, g.inner.h, g.f.r); ctx.stroke(); ctx.restore();
+      }
+    } else if(S.showFrame){
       ctx.fillStyle = S.cOuter; ctx.fillRect(0, 0, g.W, g.H);
       ctx.fillStyle = S.cMid; rr(g.f.o, g.f.o, g.W - 2 * g.f.o, g.H - 2 * g.f.o, g.f.r * 1.15); ctx.fill();
       ctx.fillStyle = S.cInner; rr(g.inner.x, g.inner.y, g.inner.w, g.inner.h, g.f.r); ctx.fill();
@@ -330,7 +347,7 @@
     ctx.textBaseline = "alphabetic";
     els.forEach(e => {
       if(e.kind === "logo"){ ctx.drawImage(logo, e.bx, e.by, e.w, e.h); return; }
-      ctx.fillStyle = e.color;
+      ctx.fillStyle = S.bw ? "#000000" : e.color;
       e.rows.forEach(r => {
         const base = e.y + e.oy + r.y + r.px * 1.02;
         const ind = r.indent || 0;
@@ -347,6 +364,10 @@
         const p = g.m * 0.008;
         ctx.save(); ctx.strokeStyle = "#2563eb"; ctx.lineWidth = Math.max(2, g.m * 0.002); ctx.setLineDash([g.m * 0.01, g.m * 0.006]);
         ctx.strokeRect(e.bx - p, e.by - p, e.bw + 2 * p, e.bh + 2 * p); ctx.restore();
+        if(e.kind === "logo"){
+          const hs = handleSize(); ctx.save(); ctx.fillStyle = "#2563eb";
+          ctx.beginPath(); ctx.arc(e.bx + e.bw + p, e.by + e.bh + p, hs / 2, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+        }
       }
       if(drag && drag.snapped){
         ctx.save(); ctx.strokeStyle = "#ec4899"; ctx.lineWidth = Math.max(2, g.m * 0.002); ctx.setLineDash([g.m * 0.012, g.m * 0.008]);
@@ -365,7 +386,35 @@
     for(let i = layoutCache.length - 1; i >= 0; i--){ const e = layoutCache[i]; if(p.x >= e.bx - m && p.x <= e.bx + e.bw + m && p.y >= e.by - m && p.y <= e.by + e.bh + m) return e; }
     return null;
   }
+  function handleSize(){ return Math.max(18, Math.min(S.w, S.h) * 0.03); }
+  function onLogoHandle(p){
+    if(selected !== "logo") return null;
+    const e = layoutCache.find(x => x.key === "logo"); if(!e) return null;
+    const pp = Math.min(S.w, S.h) * 0.008, hx = e.bx + e.bw + pp, hy = e.by + e.bh + pp;
+    return Math.hypot(p.x - hx, p.y - hy) <= handleSize() ? e : null;
+  }
+  let resize = null;
+  cv.addEventListener("wheel", ev => {
+    const e = hit(pt(ev)); if(!e || e.kind !== "logo") return;
+    ev.preventDefault();
+    S.logoSize = Math.max(10, Math.min(400, Math.round(S.logoSize * (ev.deltaY < 0 ? 1.06 : 0.94))));
+    $("logoSize").value = S.logoSize; save(); draw();
+  }, {passive: false});
   cv.addEventListener("pointerdown", ev => {
+    const hp = pt(ev), he = onLogoHandle(hp);
+    if(he){ resize = {sx: hp.x, sy: hp.y, w: he.bw, size: S.logoSize}; cv.setPointerCapture(ev.pointerId); return; }
+  }, true);
+  cv.addEventListener("pointermove", ev => {
+    if(!resize) return;
+    ev.stopImmediatePropagation();
+    const p = pt(ev), nw = Math.max(10, resize.w + Math.max(p.x - resize.sx, p.y - resize.sy));
+    S.logoSize = Math.max(10, Math.min(400, Math.round(resize.size * nw / resize.w)));
+    $("logoSize").value = S.logoSize; draw();
+  }, true);
+  const endResize = ev => { if(resize){ resize = null; save(); draw(); ev.stopImmediatePropagation(); } };
+  cv.addEventListener("pointerup", endResize, true); cv.addEventListener("pointercancel", endResize, true);
+  cv.addEventListener("pointerdown", ev => {
+    if(resize) return;
     const p = pt(ev), e = hit(p);
     selectEl(e ? e.key : null);
     if(e){
@@ -464,7 +513,8 @@
     paint();
   }
   const fields = {title: "value", titleColor: "value", titleSize: "num", font: "value", bodySize: "num", lineH: "num", logoSize: "num",
-                  cOuter: "value", cMid: "value", cInner: "value", cText: "value", autoFit: "check", showLogo: "check", showFrame: "check"};
+                  cOuter: "value", cMid: "value", cInner: "value", cText: "value", autoFit: "check", showLogo: "check", showFrame: "check",
+                  logoFree: "check", bw: "check"};
   function syncInputs(){
     Object.entries(fields).forEach(([k, t]) => { const el = $(k); if(t === "check") el.checked = !!S[k]; else el.value = S[k]; });
     $("preset").value = S.preset; $("cw").value = S.w; $("ch").value = S.h;
@@ -510,6 +560,13 @@
   }
   $("dl").addEventListener("click", () => download("image/png", "png"));
   $("dlJpg").addEventListener("click", () => download("image/jpeg", "jpg"));
+  $("printBtn").addEventListener("click", async () => {
+    const b = await exportBlob("image/png"), url = URL.createObjectURL(b);
+    const land = S.w > S.h, w = window.open("", "_blank");
+    if(!w){ toast("เบราว์เซอร์บล็อกหน้าต่างใหม่ — อนุญาต pop-up แล้วลองอีกครั้ง"); return; }
+    w.document.write('<!doctype html><title>ปรินท์ประกาศ</title><style>@page{size:A4 ' + (land ? 'landscape' : 'portrait') + ';margin:0}html,body{margin:0}img{display:block;width:100vw;height:100vh;object-fit:contain}</style><img src="' + url + '" onload="setTimeout(function(){print()},200)">');
+    w.document.close();
+  });
   $("copy").addEventListener("click", async () => {
     try { const b = await exportBlob("image/png"); await navigator.clipboard.write([new ClipboardItem({"image/png": b})]); toast("คัดลอกรูปแล้ว วางในแชทได้เลย"); }
     catch(e){ toast("เบราว์เซอร์นี้คัดลอกรูปไม่ได้ ใช้ปุ่มดาวน์โหลดแทน"); }

@@ -15,7 +15,7 @@ def add_card(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0111_student_is_free_study"),
+        ("core", "0113_replay_lessons"),
     ]
 
     operations = [migrations.RunPython(add_card, migrations.RunPython.noop)]

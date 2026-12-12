@@ -67,6 +67,11 @@
     {% endif %}
     <button class="btn green" type="button" onclick="copyImage()">Copy / Share Image</button>
     <button class="btn" type="button" onclick="downloadImage()">Save Image</button>
+    <label class="hide-t">🎓 รูปของ
+      <select id="gradePick" style="font:inherit;border:0;background:transparent;font-weight:700;">
+        <option value="">ทุกระดับชั้น</option>
+        {% for sec in sections %}<option value="{{ forloop.counter }}">{{ sec.grade }}</option>{% endfor %}
+      </select></label>
     <label class="hide-t"><input type="checkbox" id="hideTutor" onchange="document.getElementById('card').classList.toggle('no-tutor',this.checked)"> บันทึกรูปโดยไม่แสดงชื่อติวเตอร์</label>
   </div>
 
@@ -77,7 +82,7 @@
       {% if s.time_text %}<div class="time">เวลา {{ s.time_text }}</div>{% endif %}
     </div>
     {% for sec in sections %}
-      <div class="band">
+      <div class="band" data-band="{{ forloop.counter }}" data-grade="{{ sec.grade }}">
         <div class="band-h">
           <div class="g">ระดับชั้น {{ sec.grade }}</div>
           <div class="c">รหัสชีท <small>(มุมขวาล่างของปก)</small></div>
@@ -122,7 +127,13 @@ function showPreview(url, hint){
   document.getElementById('imagePreview').style.display='flex';
 }
 document.getElementById('imagePreview').addEventListener('click',function(e){ if(e.target===this) this.style.display='none'; });
-const FILE_NAME='online-schedule-{{ s.start_date|date:"Y-m-d" }}.png';
+let FILE_NAME='online-schedule-{{ s.start_date|date:"Y-m-d" }}.png';
+// pick one grade -> only its band stays on the card, so Save/Copy gives that grade alone
+document.getElementById('gradePick').addEventListener('change', function(){
+  const v=this.value; let g='';
+  document.querySelectorAll('#card .band').forEach(function(b){ const on=!v||b.dataset.band===v; b.style.display=on?'':'none'; if(v&&on) g=b.dataset.grade; });
+  FILE_NAME='online-schedule-{{ s.start_date|date:"Y-m-d" }}'+(g?'-'+g.replace(/[^\w฀-๿.]+/g,''):'')+'.png';
+});
 async function downloadImage(){
   const canvas=await makeCanvas();
   if(isIOSDevice()){ showPreview(canvas.toDataURL('image/png'),'กดค้างที่รูป แล้วเลือก Save Image'); return; }

@@ -1,13 +1,101 @@
 {% extends "core/replay_base.html" %}
+{% block head %}
+<style>
+  /* Same player as class_video_watch: YouTube chrome hidden (controls=0),
+     a shield swallows clicks/context menu, our own bar shows % only. */
+  .stage{background:#0f172a;border-radius:18px;overflow:hidden;box-shadow:0 8px 24px rgba(15,23,42,.2);}
+  .frame{position:relative;width:100%;aspect-ratio:16/9;background:#000;}
+  .frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0;}
+  .shield{position:absolute;inset:0;cursor:pointer;background:transparent;}
+  .bar{background:#1e293b;padding:11px 13px;display:grid;gap:10px;}
+  .seek{position:relative;height:18px;display:flex;align-items:center;cursor:pointer;touch-action:none;}
+  .seek-track{position:absolute;left:0;right:0;height:6px;border-radius:999px;background:rgba(248,250,252,.2);}
+  .seek-fill{position:absolute;left:0;height:6px;border-radius:999px;background:#f59e0b;width:0%;}
+  .seek-knob{position:absolute;width:15px;height:15px;border-radius:50%;background:#f59e0b;left:0;transform:translateX(-50%);}
+  .ctrls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;}
+  .cbtn{border:0;background:rgba(248,250,252,.14);color:#f8fafc;border-radius:10px;padding:9px 13px;font-size:13px;font-weight:800;cursor:pointer;font-family:inherit;line-height:1;}
+  .cbtn.play{background:#f59e0b;color:#0f172a;min-width:54px;}
+  .spacer{flex:1;} .pct{font-size:12.5px;font-weight:800;color:rgba(248,250,252,.62);min-width:40px;text-align:right;}
+  .items{display:grid;gap:8px;margin-top:12px;}
+  .item{background:#fff;border:2px solid #e2e8f0;border-radius:14px;padding:11px 13px;cursor:pointer;font-weight:600;}
+  .item.active{background:#fffbeb;border-color:#f59e0b;}
+</style>
+{% endblock %}
 {% block content %}
 <div class="card"><a href="{% url 'core:replay_home' %}">← คลิปทั้งหมด</a>
   <h1 style="margin-top:6px">{{ lesson.title }}</h1>
   <div class="muted">หักชั่วโมงเรียนแล้วเมื่อ {{ view.viewed_at|date:"j/n/Y H:i" }} · ดูซ้ำได้ไม่หักเพิ่ม</div>
 </div>
-{% for v in lesson.videos %}
-<div class="card"><h2>{{ v.label }}</h2>
-  <video controls playsinline preload="metadata" controlsList="nodownload" oncontextmenu="return false" style="width:100%;border-radius:12px;background:#000"
-         src="{% url 'core:replay_video' lesson.id v.slot %}"></video>
+{% with clips=lesson.videos %}
+{% if clips %}
+<div class="stage">
+  <div class="frame" id="frame"><div id="ytplayer"></div><div class="shield" id="shield"></div></div>
+  <div class="bar">
+    <div class="seek" id="seek"><div class="seek-track"></div><div class="seek-fill" id="seekFill"></div><div class="seek-knob" id="seekKnob"></div></div>
+    <div class="ctrls">
+      <button class="cbtn play" id="playBtn" type="button">▶</button>
+      <button class="cbtn" id="back10" type="button">↺ 10</button>
+      <button class="cbtn" id="fwd10" type="button">10 ↻</button>
+      <button class="cbtn" id="speedBtn" type="button">1x</button>
+      <div class="spacer"></div><div class="pct" id="pct">0%</div>
+      <button class="cbtn" id="fsBtn" type="button">⛶</button>
+    </div>
+  </div>
 </div>
-{% endfor %}
+<div class="items">{% for v in clips %}<div class="item{% if forloop.first %} active{% endif %}" data-idx="{{ forloop.counter0 }}">▶ {{ v.label }}</div>{% endfor %}</div>
+{{ clips|json_script:"clipData" }}
+<script>
+(function(){
+  var CLIPS = JSON.parse(document.getElementById('clipData').textContent);
+  var $ = function(id){ return document.getElementById(id); };
+  var player, ready = false, idx = 0, dragging = false, SPEEDS = [1, 1.25, 1.5, 2], speedI = 0;
+  function setActive(i){ document.querySelectorAll('.item').forEach(function(el){ el.classList.toggle('active', +el.dataset.idx === i); }); }
+  function paint(){
+    if(!ready || dragging) return;
+    var dur = player.getDuration(); if(!dur || !isFinite(dur)) return;
+    var p = Math.max(0, Math.min(100, player.getCurrentTime() / dur * 100));
+    $('seekFill').style.width = p + '%'; $('seekKnob').style.left = p + '%'; $('pct').textContent = Math.round(p) + '%';
+  }
+  function seekToRatio(r){
+    if(!ready) return; var dur = player.getDuration(); if(!dur) return;
+    r = Math.max(0, Math.min(1, r)); player.seekTo(dur * r, true);
+    $('seekFill').style.width = (r * 100) + '%'; $('seekKnob').style.left = (r * 100) + '%'; $('pct').textContent = Math.round(r * 100) + '%';
+  }
+  function ratioFromEvent(e){ var b = $('seek').getBoundingClientRect(); var x = (e.touches ? e.touches[0].clientX : e.clientX) - b.left; return b.width ? x / b.width : 0; }
+  function load(i, autoplay){
+    idx = i; setActive(i); if(!ready) return;
+    player.loadVideoById(CLIPS[i].youtube_id); if(!autoplay) player.pauseVideo();
+  }
+  window.onYouTubeIframeAPIReady = function(){
+    player = new YT.Player('ytplayer', {
+      videoId: CLIPS[0].youtube_id,
+      playerVars: {controls: 0, disablekb: 1, modestbranding: 1, rel: 0, iv_load_policy: 3, playsinline: 1, fs: 0},
+      events: {
+        onReady: function(){ ready = true; setInterval(paint, 250); },
+        onStateChange: function(e){
+          $('playBtn').textContent = e.data === YT.PlayerState.PLAYING ? '❚❚' : '▶';
+          if(e.data === YT.PlayerState.ENDED && idx < CLIPS.length - 1) load(idx + 1, true);
+        }
+      }
+    });
+  };
+  $('playBtn').addEventListener('click', function(){ if(!ready) return; if(player.getPlayerState() === YT.PlayerState.PLAYING) player.pauseVideo(); else player.playVideo(); });
+  $('shield').addEventListener('click', function(){ $('playBtn').click(); });
+  $('frame').addEventListener('contextmenu', function(e){ e.preventDefault(); });
+  $('back10').addEventListener('click', function(){ if(ready) player.seekTo(Math.max(0, player.getCurrentTime() - 10), true); });
+  $('fwd10').addEventListener('click', function(){ if(ready) player.seekTo(player.getCurrentTime() + 10, true); });
+  $('speedBtn').addEventListener('click', function(){ if(!ready) return; speedI = (speedI + 1) % SPEEDS.length; player.setPlaybackRate(SPEEDS[speedI]); $('speedBtn').textContent = SPEEDS[speedI] + 'x'; });
+  $('fsBtn').addEventListener('click', function(){ var el = $('frame'); if(document.fullscreenElement) document.exitFullscreen(); else if(el.requestFullscreen) el.requestFullscreen(); else if(el.webkitRequestFullscreen) el.webkitRequestFullscreen(); });
+  var seek = $('seek');
+  function startDrag(e){ dragging = true; seekToRatio(ratioFromEvent(e)); e.preventDefault(); }
+  function moveDrag(e){ if(dragging) seekToRatio(ratioFromEvent(e)); }
+  function endDrag(){ dragging = false; }
+  seek.addEventListener('mousedown', startDrag); window.addEventListener('mousemove', moveDrag); window.addEventListener('mouseup', endDrag);
+  seek.addEventListener('touchstart', startDrag, {passive: false}); window.addEventListener('touchmove', moveDrag, {passive: false}); window.addEventListener('touchend', endDrag);
+  document.querySelectorAll('.item').forEach(function(el){ el.addEventListener('click', function(){ load(+el.dataset.idx, true); }); });
+  var tag = document.createElement('script'); tag.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(tag);
+})();
+</script>
+{% else %}<div class="card muted">ยังไม่มีคลิปในหัวข้อนี้</div>{% endif %}
+{% endwith %}
 {% endblock %}

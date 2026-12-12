@@ -1128,3 +1128,20 @@ class CostScenarioAdmin(admin.ModelAdmin):
     search_fields = ("name", "note")
     ordering = ("-period_month",)
     inlines = (CostScenarioFixedCostInline, CostScenarioClassInline)
+
+
+from .models import ReplayLesson, ReplayView  # noqa: E402
+
+
+@admin.register(ReplayLesson)
+class ReplayLessonAdmin(admin.ModelAdmin):
+    list_display = ("title", "tutoring_class", "class_date", "is_active")
+    list_filter = ("is_active", "tutoring_class")
+    search_fields = ("title",)
+
+
+@admin.register(ReplayView)
+class ReplayViewAdmin(admin.ModelAdmin):
+    list_display = ("viewed_at", "student", "lesson", "enrollment", "open_count", "phone")
+    search_fields = ("student__nickname", "student__full_name", "lesson__title", "phone")
+    raw_id_fields = ("student", "enrollment", "attendance", "adjustment", "lesson")

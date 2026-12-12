@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import replays
 from . import home_budget
 from . import official_docs
 from . import pretest
@@ -121,6 +122,15 @@ urlpatterns = [
     path("pay-report/order/", payroll.pay_order_save, name="pay_order_save"),
     path("announcements/", announcements.announcement_builder, name="announcement_builder"),
     path("sheet-labels/", announcements.sheet_shelf_labels, name="sheet_shelf_labels"),
+    # Online replay videos (student side signs in with the parent phone)
+    path("replay/", replays.replay_home, name="replay_home"),
+    path("replay/login/", replays.replay_login, name="replay_login"),
+    path("replay/logout/", replays.replay_logout, name="replay_logout"),
+    path("replay/<int:pk>/", replays.replay_confirm, name="replay_confirm"),
+    path("replay/<int:pk>/watch/", replays.replay_watch, name="replay_watch"),
+    path("replay/<int:pk>/video/<int:slot>/", replays.replay_video, name="replay_video"),
+    path("replays/admin/", replays.replay_admin, name="replay_admin"),
+    path("replays/upload-chunk/", replays.replay_upload_chunk, name="replay_upload_chunk"),
     path("pretest-applications/", pretest.pretest_page, name="pretest_applications"),
     path("pretest-applications/<int:pk>/form.pdf", pretest.pretest_form_pdf, name="pretest_form_pdf"),
     path("pretest-applications/combined.pdf", pretest.pretest_combined_pdf, name="pretest_combined_pdf"),

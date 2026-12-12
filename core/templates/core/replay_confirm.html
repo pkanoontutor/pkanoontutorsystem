@@ -1,0 +1,27 @@
+{% extends "core/replay_base.html" %}
+{% block content %}
+<div class="card">
+  <h1>⚠️ ยืนยันก่อนเข้าดู</h1>
+  <h2>{{ lesson.title }}</h2>
+  {% if lesson.description %}<p class="muted" style="white-space:pre-line">{{ lesson.description }}</p>{% endif %}
+  {% if error %}<div class="err">{{ error }}</div>{% endif %}
+  {% if enrollments %}
+  <form method="post">{% csrf_token %}
+    <div style="background:#fef3c7;border-radius:12px;padding:12px;margin:10px 0;line-height:1.7">
+      การเข้าดูคลิปนี้<b>ครั้งแรก</b> ระบบจะ<b>หักชั่วโมงเรียน 1 ครั้ง</b>จากคอร์สของน้อง{{ student.nickname|default:student.full_name }} ทันที<br>
+      หลังจากนั้นเข้าดูคลิปนี้ซ้ำได้โดยไม่หักเพิ่ม · หักแล้วไม่สามารถยกเลิกเองได้
+    </div>
+    <p><b>หักจากคอร์ส</b></p>
+    {% for e in enrollments %}<label style="display:block;padding:8px;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:6px">
+      <input type="radio" name="enrollment" value="{{ e.id }}" {% if forloop.first %}checked{% endif %}> {{ e.tutoring_class.name }}
+      <span class="muted">· คงเหลือ {{ e.remaining_sessions|floatformat:"-1" }} ครั้ง</span></label>{% endfor %}
+    <label style="display:block;margin:12px 0;font-weight:600"><input type="checkbox" name="ack" value="1" id="ack"> รับทราบและยืนยันให้หักชั่วโมงเรียน 1 ครั้ง</label>
+    <button class="btn" id="go" disabled>ยืนยันและเข้าดู</button> <a class="btn soft" href="{% url 'core:replay_home' %}">ยกเลิก</a>
+  </form>
+  <script>document.getElementById("ack").addEventListener("change",e=>document.getElementById("go").disabled=!e.target.checked);</script>
+  {% else %}
+  <div class="err">ไม่มีคอร์สที่มีชั่วโมงเรียนคงเหลือ กรุณาติดต่อแอดมินเพื่อต่อคอร์ส</div>
+  <a class="btn soft" href="{% url 'core:replay_home' %}">กลับ</a>
+  {% endif %}
+</div>
+{% endblock %}

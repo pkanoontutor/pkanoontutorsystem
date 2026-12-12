@@ -1,0 +1,13 @@
+{% extends "core/replay_base.html" %}
+{% block content %}
+<div class="card"><a href="{% url 'core:replay_home' %}">← คลิปทั้งหมด</a>
+  <h1 style="margin-top:6px">{{ lesson.title }}</h1>
+  <div class="muted">หักชั่วโมงเรียนแล้วเมื่อ {{ view.viewed_at|date:"j/n/Y H:i" }} · ดูซ้ำได้ไม่หักเพิ่ม</div>
+</div>
+{% for v in lesson.videos %}
+<div class="card"><h2>{{ v.label }}</h2>
+  <video controls playsinline preload="metadata" controlsList="nodownload" oncontextmenu="return false" style="width:100%;border-radius:12px;background:#000"
+         src="{% url 'core:replay_video' lesson.id v.slot %}"></video>
+</div>
+{% endfor %}
+{% endblock %}

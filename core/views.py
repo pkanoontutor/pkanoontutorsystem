@@ -758,7 +758,7 @@ def _pending_print_qty_by_sheet() -> dict[int, int]:
         item["sheet_id"]: item["qty"] or 0
         for item in (
             SheetPrintOrder.objects
-            .filter(status=SheetPrintOrder.Status.PENDING, sheet__isnull=False)
+            .filter(status__in=[SheetPrintOrder.Status.PENDING, SheetPrintOrder.Status.READY], sheet__isnull=False)
             .values("sheet_id")
             .annotate(qty=Sum("quantity"))
         )

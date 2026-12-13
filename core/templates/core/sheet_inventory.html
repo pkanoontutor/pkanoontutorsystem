@@ -122,6 +122,8 @@
     body.printing-qr-only #qrPrintArea,body.printing-qr-only #qrPrintArea *{visibility:visible;}
     body.printing-qr-only #qrPrintArea{position:fixed;left:0;top:30px;width:100%;text-align:center;}
   }
+  .pending-print{margin-top:6px;background:#fef3c7;color:#92400e;border:1px solid #fde68a;border-radius:10px;padding:5px 9px;font-size:12.5px;font-weight:800;}
+  .pending-print.warn{background:#fee2e2;color:#991b1b;border-color:#fecaca;font-size:13px;}
 </style>
 {% endblock %}
 
@@ -322,6 +324,7 @@
                 <div><div class="qty-label">คงเหลือ</div><div class="last-updated">ล่าสุด: {% if row.last_updated_at %}{{ row.last_updated_at|date:"d/m/y H:i" }}{% else %}-{% endif %}</div></div>
                 <div class="qty-num">{{ row.quantity }}</div>
               </div>
+              {% if row.pending_print_qty %}<div class="pending-print" title="สั่งร้านปรินท์ไปแล้ว ยังไม่ส่งกลับ">🖨️ อยู่ระหว่างปรินท์ <b>{{ row.pending_print_qty }}</b> เล่ม</div>{% endif %}
 
               <div class="sc-loc-row">
                 <span class="loc-k">📍</span>
@@ -345,6 +348,7 @@
                   data-sheet-title="{{ row.sheet.title }}"
                   data-subject-name="{{ row.sheet.subject.name }}"
                   data-current-qty="{{ row.quantity }}"
+                  data-pending-qty="{{ row.pending_print_qty }}"
                   data-default-color="{{ row.default_spine_color }}"
                   data-onedrive-url="{{ row.onedrive_url }}"
                 >🖨️</button>
@@ -879,6 +883,11 @@ document.addEventListener('DOMContentLoaded', function(){
     if(dueInput && !dueInput.value){ dueInput.value = '{{ default_print_due_date|date:"Y-m-d" }}'; }
     title.textContent = '🖨️ ส่งปรินท์ ' + code;
     sub.textContent = sheetTitle || 'เลือกจำนวน รูปแบบการเย็บ สี และวันที่ต้องทำเสร็จ';
+    const pend = parseInt(btn.dataset.pendingQty || '0', 10);
+    let pw = document.getElementById('printPendingWarn');
+    if(!pw){ pw = document.createElement('div'); pw.id = 'printPendingWarn'; pw.className = 'pending-print warn'; sub.insertAdjacentElement('afterend', pw); }
+    pw.hidden = !pend;
+    pw.innerHTML = pend ? '⚠️ ชีทนี้อยู่ระหว่างปรินท์แล้ว <b>' + pend + '</b> เล่ม — ตรวจสอบก่อนสั่งเพิ่ม เพื่อไม่ให้สั่งซ้ำ' : '';
     subjectText.textContent = subject ? ('วิชา: ' + subject) : '-';
     currentQty.textContent = qty;
     setColor(defaultColor);

@@ -3407,10 +3407,31 @@ def print_shop_update_order(request: HttpRequest, pk: int) -> HttpResponse:
 
 @require_POST
 def print_shop_mark_ready(request: HttpRequest, pk: int) -> HttpResponse:
-    order = get_object_or_404(SheetPrintOrder, pk=pk)
-    if order.status == SheetPrintOrder.Status.PENDING:
-        order.mark_ready()
+    with transaction.atomic():
+        order = get_object_or_404(SheetPrintOrder.objects.select_for_update(of=("self",)), pk=pk)
+        if order.status == SheetPrintOrder.Status.PENDING and order.mark_ready():
+            _auto_receive_print_order(order)
     return redirect("core:print_shop_order_list")
+
+
+def _auto_receive_print_order(order: SheetPrintOrder) -> None:
+    """The shop pressing "ส่ง" now goes straight into stock: add the ordered
+    quantity to the sheet's inventory and mark the order RECEIVED, the same
+    as the old manual "ตรวจรับ" step. Custom documents have no stock."""
+    qty = int(order.printed_quantity or 0) or int(order.quantity or 0)
+    if order.sheet_id and qty > 0:
+        ok, _msg, _inv, _mv = _apply_sheet_inventory_movement(
+            sheet=order.sheet,
+            movement_type=SheetInventoryMovement.MovementType.ADD,
+            quantity=qty,
+            note=f"รับเข้าอัตโนมัติเมื่อร้านปรินท์กดส่ง Order #{order.id}",
+            user=None,
+        )
+        if not ok:
+            return  # leave it READY so it can still be received by hand
+    order.status = SheetPrintOrder.Status.RECEIVED
+    order.received_at = timezone.now()
+    order.save(update_fields=["status", "received_at", "updated_at"])
 
 
 # =========================================================

@@ -291,6 +291,7 @@ def _weekly_checkin_chart_data(anchor: date) -> list[dict]:
             status=Attendance.Status.PRESENT,
             attendance_date__gte=first_week_sat,
             attendance_date__lte=range_end,
+            extra_reason="",  # extra lessons are not that slot's headcount
             enrollment__tutoring_class__is_active=True,
             student__is_active=True,
         )
@@ -320,6 +321,7 @@ def _weekly_checkin_chart_data(anchor: date) -> list[dict]:
         .filter(
             attendance_date__gte=first_week_sat,
             attendance_date__lte=range_end,
+            extra_reason="",  # extra lessons are not that slot's headcount
             enrollment__tutoring_class__is_active=True,
             student__is_active=True,
         )
@@ -393,7 +395,7 @@ def _annotate_leave_stats(enrollments, as_of: date) -> None:
     if ids:
         for eid, status in (
             Attendance.objects
-            .filter(enrollment_id__in=ids, attendance_date__lte=as_of)
+            .filter(enrollment_id__in=ids, attendance_date__lte=as_of, extra_reason="")
             .order_by("enrollment_id", "-attendance_date", "-checked_at")
             .values_list("enrollment_id", "status")
         ):
@@ -4043,6 +4045,61 @@ def attendance_submit(request: HttpRequest) -> JsonResponse:
     })
 
 
+@require_POST
+@login_required
+def attendance_extra_submit(request: HttpRequest) -> JsonResponse:
+    """หักเพิ่ม: charge one session to just the chosen students (any mix of
+    classes) for an extra lesson, all with the same reason. Unlike
+    attendance_submit the rest of the class is left alone. All or nothing,
+    and never overwrites an attendance already recorded for that day."""
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+        ids = {int(i) for i in payload.get("enrollment_ids") or []}
+    except (ValueError, TypeError, AttributeError):
+        return JsonResponse({"ok": False, "error": "ข้อมูลไม่ถูกต้อง"}, status=400)
+    att_date = _safe_date(payload.get("date"))
+    reason = " ".join(str(payload.get("reason") or "").split())
+    error = ""
+    if not att_date:
+        error = "วันที่ไม่ถูกต้อง"
+    elif att_date > timezone.localdate():
+        error = "ยังหักล่วงหน้าไม่ได้ กรุณาเลือกวันที่ไม่เกินวันนี้"
+    elif not reason:
+        error = "กรุณากรอกเหตุผลที่หัก"
+    elif len(reason) > 200:
+        error = "เหตุผลยาวเกิน 200 ตัวอักษร"
+    elif not ids:
+        error = "ยังไม่ได้เลือกนักเรียน"
+    if error:
+        return JsonResponse({"ok": False, "error": error}, status=400)
+
+    with transaction.atomic():
+        enrollments = list(
+            Enrollment.objects.select_for_update(of=("self",))
+            .select_related("student")
+            .filter(id__in=ids, is_active=True, student__is_active=True, tutoring_class__is_active=True)
+            .order_by("id")
+        )
+        if len(enrollments) != len(ids):
+            return JsonResponse({"ok": False, "error": "บางคอร์สถูกปิดไปแล้ว กรุณารีเฟรชหน้า"}, status=400)
+        taken = set(
+            Attendance.objects.filter(enrollment_id__in=ids, attendance_date=att_date)
+            .values_list("enrollment_id", flat=True)
+        )
+        if taken:
+            names = ", ".join(e.student.nickname or e.student.full_name for e in enrollments if e.id in taken)
+            return JsonResponse({
+                "ok": False,
+                "error": f"ยังไม่ได้บันทึกใคร เพราะมีการเช็คชื่อของวันนั้นอยู่แล้ว: {names}",
+            }, status=400)
+        for e in enrollments:
+            Attendance.objects.create(
+                student=e.student, enrollment=e, attendance_date=att_date,
+                status=Attendance.Status.PRESENT, extra_reason=reason,
+            )
+    return JsonResponse({"ok": True, "count": len(enrollments)})
+
+
 @login_required
 def alerts_dashboard(request: HttpRequest) -> HttpResponse:
     THRESHOLD = 2
@@ -4206,7 +4263,7 @@ def attendance_details(request: HttpRequest) -> HttpResponse:
     all_att = (
         Attendance.objects
         .filter(enrollment__in=enrollments)
-        .only("enrollment_id", "attendance_date", "status", "checked_at")
+        .only("enrollment_id", "attendance_date", "status", "checked_at", "extra_reason")
         .order_by("attendance_date", "checked_at")
         .all()
     )
@@ -4216,6 +4273,7 @@ def attendance_details(request: HttpRequest) -> HttpResponse:
         att_list_map[a.enrollment_id].append({
             "date": a.attendance_date,
             "status": a.status,
+            "extra_reason": a.extra_reason,
         })
 
     grouped_rows: dict[int, list[dict]] = {}
@@ -4267,6 +4325,7 @@ def _attendance_edit_weeks(enrollment) -> list[dict]:
         a = records.get(d)
         status = a.status if a else ""
         out.append({"date": d, "label": _thai_schedule_date(d), "status": status,
+                    "extra_reason": a.extra_reason if a else "",
                     "status_label": labels.get(status, "ยังไม่เช็คชื่อ")})
     return out
 
@@ -7148,6 +7207,7 @@ def _attendance_round_view(enrollment, round_index: int | None = None) -> dict:
             "kind": kind, "label": label, "date": a.attendance_date,
             "date_label": _thai_date_label(a.attendance_date),
             "weekday_label": _thai_weekday_label(a.attendance_date),
+            "extra_reason": a.extra_reason,
         }))
 
     window_start = consumed[0].attendance_date if consumed else None
@@ -7241,6 +7301,7 @@ def _attendance_round_view(enrollment, round_index: int | None = None) -> dict:
         "excused_count": len(excused_rows),
         "no_show_count": sum(1 for t in timeline if t[3]["kind"] == "no_show"),
         "half_leave_count": sum(1 for t in timeline if t[3]["kind"] == "half_leave"),
+        "extra_count": sum(1 for t in timeline if t[3].get("extra_reason")),
         "has_half_left": sel == cur and (remaining_in_round - int(remaining_in_round)) >= Decimal("0.5"),
         "window_start": window_start,
     }
@@ -7280,6 +7341,7 @@ def _attendance_window_view(enrollment, count) -> dict:
             "kind": kind, "label": label, "date": a.attendance_date,
             "date_label": _thai_date_label(a.attendance_date),
             "weekday_label": _thai_weekday_label(a.attendance_date),
+            "extra_reason": a.extra_reason,
         }))
     excused = 0
     if start:
@@ -7323,6 +7385,7 @@ def _attendance_window_view(enrollment, count) -> dict:
         "excused_count": excused,
         "no_show_count": sum(1 for r in rows if r["kind"] == "no_show"),
         "half_leave_count": sum(1 for r in rows if r["kind"] == "half_leave"),
+        "extra_count": sum(1 for r in rows if r.get("extra_reason")),
         "has_half_left": (remaining - int(remaining)) >= Decimal("0.5"),
         "window_start": start,
     }

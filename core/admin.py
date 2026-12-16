@@ -381,6 +381,7 @@ class AttendanceAdmin(admin.ModelAdmin):
         "enrollment",
         "status",
         "deducted",
+        "extra_reason",
         "checked_at",
     )
     list_filter = ("attendance_date", "status", "deducted")

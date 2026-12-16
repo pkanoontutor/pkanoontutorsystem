@@ -1206,6 +1206,12 @@ class Attendance(models.Model):
         help_text="1 = หักเต็มครั้ง, 0.5 = ลาแบบหักครึ่ง, 0 = ลาแบบไม่หัก",
     )
     checked_at = models.DateTimeField(default=timezone.now)
+    # Non-empty = an extra lesson outside the class's own day, charged to this
+    # course from the dashboard's หักเพิ่ม mode.
+    extra_reason = models.CharField(
+        "เหตุผลที่หักเพิ่ม", max_length=200, blank=True, default="",
+        help_text="มีข้อความ = เป็นครั้งที่หักเพิ่มนอกวันเรียนปกติ (ผู้ปกครองเห็นเหตุผลนี้)",
+    )
 
     class Meta:
         verbose_name = "Attendance"

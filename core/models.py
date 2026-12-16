@@ -1212,6 +1212,13 @@ class Attendance(models.Model):
         "เหตุผลที่หักเพิ่ม", max_length=200, blank=True, default="",
         help_text="มีข้อความ = เป็นครั้งที่หักเพิ่มนอกวันเรียนปกติ (ผู้ปกครองเห็นเหตุผลนี้)",
     )
+    # An extra lesson taught the same content as this replay set: the student
+    # has already paid for it, so watching the set is not charged again.
+    replay_lesson = models.ForeignKey(
+        "ReplayLesson", verbose_name="ชุดคลิปย้อนหลังของรอบนี้", on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="onsite_attendances",
+        help_text="มาติว onsite ของชุดนี้แล้ว ดูคลิปชุดเดียวกันจะไม่ถูกหักซ้ำ",
+    )
 
     class Meta:
         verbose_name = "Attendance"

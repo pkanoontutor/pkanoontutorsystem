@@ -435,7 +435,7 @@
   .extra-form{display:grid;grid-template-columns:2fr 1fr;gap:10px;margin-top:12px;}
   .extra-form[hidden]{display:none;}
   .extra-form label{display:grid;gap:4px;font-size:13px;font-weight:800;color:#334155;}
-  .extra-form input{border:1.5px solid #d8b4fe;border-radius:10px;padding:10px;font:inherit;font-size:15px;min-width:0;width:100%;box-sizing:border-box;}
+  .extra-form input,.extra-form select{border:1.5px solid #d8b4fe;border-radius:10px;padding:10px;font:inherit;font-size:15px;min-width:0;width:100%;box-sizing:border-box;}
   .extra-bar{display:none;}
   body.extra-mode .extra-panel{background:#fdf4ff;border-color:#c026d3;}
   body.extra-mode .extra-bar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:90;background:#701a75;color:#fff;padding:11px 16px;gap:12px;align-items:center;justify-content:space-between;box-shadow:0 -6px 20px rgba(0,0,0,.25);}
@@ -1042,6 +1042,8 @@
           <input id="extraReason" maxlength="200" autocomplete="off" placeholder="เช่น เรียนเสริมก่อนสอบ วันพุธ" oninput="updateExtraBar()"></label>
         <label>🔍 ค้นหานักเรียนทุกห้อง
           <input id="extraSearch" autocomplete="off" placeholder="ชื่อเล่น / ชื่อจริง" oninput="extraFilter()"></label>
+        <label style="grid-column:1/-1;">🎬 รอบนี้ตรงกับชุดคลิปย้อนหลังไหน (ไม่บังคับ · ถ้าเลือก คนที่มาจะดูคลิปชุดนั้นได้โดยไม่ถูกหักซ้ำ)
+          <select id="extraReplay" autocomplete="off"><option value="">— ไม่มีคลิป / ยังไม่ผูก —</option>{% for l in replay_lessons %}<option value="{{ l.id }}">{{ l.title }}{% if l.class_date %} · {{ l.class_date|date:"d/m/Y" }}{% endif %}{% if not l.is_active %} (ปิดอยู่){% endif %}</option>{% endfor %}</select></label>
       </div>
     </div>
     <div class="extra-bar">
@@ -1370,15 +1372,15 @@
   }
 
   async function submitExtra(){
-    const reason=document.getElementById("extraReason").value.trim(), btn=document.getElementById("extraSave");
+    const reason=document.getElementById("extraReason").value.trim(), btn=document.getElementById("extraSave"), replay=document.getElementById("extraReplay");
     if(!extraPicks.size||!reason)return false;
-    if(!confirm("หักเพิ่มคนละ 1 ครั้ง วันที่ {{ selected_date|date:'d/m/Y' }}\n"+[...extraPicks.values()].join(", ")+"\nเหตุผล: "+reason))return false;
+    if(!confirm("หักเพิ่มคนละ 1 ครั้ง วันที่ {{ selected_date|date:'d/m/Y' }}\n"+[...extraPicks.values()].join(", ")+"\nเหตุผล: "+reason+(replay.value?"\nชุดคลิป: "+replay.selectedOptions[0].textContent:"")))return false;
     btn.disabled=true; btn.textContent="กำลังบันทึก...";
     try{
       const res=await fetch("/attendance/extra-submit/",{
         method:"POST",
         headers:{"Content-Type":"application/json","X-CSRFToken":csrftoken},
-        body:JSON.stringify({date:EXTRA_DATE,reason:reason,enrollment_ids:[...extraPicks.keys()]})
+        body:JSON.stringify({date:EXTRA_DATE,reason:reason,replay_lesson:replay.value,enrollment_ids:[...extraPicks.keys()]})
       });
       const data=await res.json();
       if(!res.ok||!data.ok)throw new Error(data.error||"บันทึกไม่สำเร็จ");

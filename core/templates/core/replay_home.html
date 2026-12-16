@@ -15,8 +15,9 @@
 <div class="card" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
   <div><h2>{{ r.lesson.title }}</h2>
     <div class="muted">{% if r.lesson.class_date %}สอนวันที่ {{ r.lesson.class_date|date:"j/n/Y" }} · {% endif %}{% if r.lesson.tutoring_class %}{{ r.lesson.tutoring_class.name }} · {% endif %}{% if r.ready < r.total %}มีแล้ว {{ r.ready }} จาก {{ r.total }} คลิป (ทยอยเพิ่ม){% else %}{{ r.total }} คลิป{% endif %}</div>
-    {% if r.seen %}<span class="badge" style="background:#dcfce7;color:#166534">✅ หักแล้ว ดูได้ทุกคลิปในชุด</span>{% if r.new %} <span class="badge" style="background:#fee2e2;color:#b91c1c">🆕 มีคลิปใหม่</span>{% endif %}
-    {% else %}<span class="badge" style="background:#fef3c7;color:#92400e">ใช้ {{ r.lesson.deduct_sessions }} ครั้ง</span>{% endif %}
+    {% if r.seen %}<span class="badge" style="background:#dcfce7;color:#166534">✅ {% if r.seen.sessions_deducted %}หักแล้ว{% else %}มาติวแล้ว ไม่หักเพิ่ม{% endif %} · ดูได้ทุกคลิปในชุด</span>{% if r.new %} <span class="badge" style="background:#fee2e2;color:#b91c1c">🆕 มีคลิปใหม่</span>{% endif %}
+    {% elif not r.due %}<span class="badge" style="background:#dcfce7;color:#166534">✅ มาติวรอบนี้แล้ว ดูได้ ไม่หักเพิ่ม</span>
+    {% else %}<span class="badge" style="background:#fef3c7;color:#92400e">ใช้ {{ r.due }} ครั้ง</span>{% endif %}
   </div>
   {% if r.seen %}<a class="btn" href="{% url 'core:replay_watch' r.lesson.id %}">▶ ดูต่อ</a>
   {% else %}<a class="btn" href="{% url 'core:replay_confirm' r.lesson.id %}">▶ เข้าดู</a>{% endif %}

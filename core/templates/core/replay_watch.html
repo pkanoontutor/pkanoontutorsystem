@@ -24,7 +24,7 @@
 {% block content %}
 <div class="card"><a href="{% url 'core:replay_home' %}">← คลิปทั้งหมด</a>
   <h1 style="margin-top:6px">{{ lesson.title }}</h1>
-  <div class="muted">หักชั่วโมงเรียนแล้ว {{ view.sessions_deducted }} ครั้ง เมื่อ {{ view.viewed_at|date:"j/n/Y H:i" }} · ดูได้ทุกคลิปในชุดนี้ ไม่หักเพิ่ม{% if clips|length < total %}<br>มีแล้ว {{ clips|length }} จาก {{ total }} คลิป ที่เหลือจะทยอยเพิ่ม{% endif %}</div>
+  <div class="muted">{% if view.sessions_deducted %}หักชั่วโมงเรียนแล้ว {{ view.sessions_deducted }} ครั้ง เมื่อ {{ view.viewed_at|date:"j/n/Y H:i" }}{% else %}มาติวรอบนี้แล้วเมื่อ {{ onsite.attendance_date|date:"j/n/Y" }}{% endif %} · ดูได้ทุกคลิปในชุดนี้ ไม่หักเพิ่ม{% if clips|length < total %}<br>มีแล้ว {{ clips|length }} จาก {{ total }} คลิป ที่เหลือจะทยอยเพิ่ม{% endif %}</div>
 </div>
 {% if clips %}
 <div class="stage">

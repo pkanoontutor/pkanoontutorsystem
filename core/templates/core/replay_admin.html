@@ -54,6 +54,17 @@
         {% if s.clip %}<button class="b red" name="act" value="remove_clip" formnovalidate onclick="return confirm('เอาคลิปที่ {{ s.i }} ออก?')">เอาออก</button>{% endif %}</div>
     </form>{% endfor %}
     </div>
+    <h3 id="onsite" style="margin-top:18px">🏫 รอบติว onsite ของชุดนี้</h3>
+    <div class="mut" style="margin-bottom:8px">รายการมาจาก "โหมดหักเพิ่ม" ในหน้าเช็คชื่อ (120 วันล่าสุด) · ผูกแล้ว นักเรียนในรอบนั้นดูคลิปชุดนี้ได้โดยไม่ถูกหักซ้ำ</div>
+    <div style="display:grid;gap:8px">
+    {% for r in rounds %}<form method="post" class="slot"{% if r.linked %} style="border:1.5px solid #86efac;background:#f0fdf4"{% endif %}>{% csrf_token %}
+      <input type="hidden" name="id" value="{{ edit.id }}"><input type="hidden" name="date" value="{{ r.date|date:'Y-m-d' }}"><input type="hidden" name="reason" value="{{ r.reason }}">
+      <div><b>{{ r.date|date:"j/n/Y" }} · {{ r.reason }}</b> <span class="mut">{{ r.rows|length }} คน{% if r.linked %} · 🔗 ผูกกับชุดนี้แล้ว{% endif %}</span></div>
+      <div class="mut">{% for a in r.rows %}{{ a.student.nickname|default:a.student.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>
+      {% if r.double %}<div style="background:#fee2e2;color:#991b1b;border-radius:10px;padding:8px;font-size:13px;font-weight:800">⚠️ ถูกหักทั้งตอนมาติวและตอนดูคลิป: {% for a in r.double %}<a style="color:#991b1b" target="_blank" href="/remaining-attendance/?student_id={{ a.student_id }}&enrollment_id={{ a.enrollment_id }}">{{ a.student.nickname|default:a.student.full_name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %} — กดชื่อเพื่อไปคืนครั้ง</div>{% endif %}
+      <div>{% if r.linked %}<button class="b soft" name="act" value="unlink_round">ยกเลิกการผูก</button>{% else %}<button class="b" name="act" value="link_round">🔗 ผูกกับชุดนี้</button>{% endif %}</div>
+    </form>{% empty %}<div class="mut">ยังไม่มีรอบที่บันทึกจากโหมดหักเพิ่ม</div>{% endfor %}
+    </div>
     {% endif %}
     <div class="mut" style="margin-top:8px">แนะนำให้ตั้งวีดีโอใน YouTube เป็น "ไม่เป็นสาธารณะ (Unlisted)" · วางลิงก์แบบ youtube.com/watch?v=… youtu.be/… หรือ /live/… ได้</div>
   </div>
@@ -72,7 +83,7 @@
     <h3>👀 ประวัติการเข้าดู (หักชั่วโมงแล้ว)</h3>
     <table><tr><th>เวลาที่เปิดครั้งแรก</th><th>นักเรียน</th><th>หัวข้อ</th><th>หักจากคอร์ส</th><th>เปิดซ้ำ</th><th>เบอร์</th></tr>
       {% for v in views %}<tr><td>{{ v.viewed_at|date:"j/n/Y H:i" }}</td><td>{{ v.student.nickname|default:v.student.full_name }} <span class="mut">{{ v.student.student_code }}</span></td><td>{{ v.lesson.title }}</td>
-        <td>{{ v.enrollment.tutoring_class.name }} <span class="mut">−{{ v.sessions_deducted }} ครั้ง</span></td><td>{{ v.open_count }}</td><td>{{ v.phone }}</td></tr>
+        <td>{{ v.enrollment.tutoring_class.name }} <span class="mut">{% if v.sessions_deducted %}−{{ v.sessions_deducted }} ครั้ง{% else %}ไม่หัก (มาติว onsite แล้ว){% endif %}</span></td><td>{{ v.open_count }}</td><td>{{ v.phone }}</td></tr>
       {% empty %}<tr><td colspan="6" class="mut">ยังไม่มีการเข้าดู</td></tr>{% endfor %}
     </table>
   </div>

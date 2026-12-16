@@ -72,6 +72,7 @@ def suggest_sessions_in_month(tutoring_class, start: date, end: date) -> Decimal
             enrollment__tutoring_class=tutoring_class,
             attendance_date__gte=start,
             attendance_date__lte=end,
+            extra_reason="",  # an extra lesson is not a class meeting
         )
         .values_list("attendance_date", flat=True)
         .distinct()

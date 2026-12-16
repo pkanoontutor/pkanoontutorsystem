@@ -425,6 +425,29 @@
     box-shadow: 0 2px 6px rgba(0,0,0,.08);
   }
   /* "ไม่ต่อคอร์ส" cards: grey, half size, at the back of the class */
+  /* ---- โหมดหักเพิ่ม: pick only some students, one shared reason ---- */
+  .extra-panel{margin-bottom:14px;border:2px solid #e9d5ff;}
+  .extra-switch{display:flex;align-items:center;gap:11px;cursor:pointer;font-size:15px;font-weight:900;color:#701a75;}
+  .extra-switch input{appearance:none;-webkit-appearance:none;flex:none;width:48px;height:28px;border-radius:99px;background:#cbd5e1;position:relative;cursor:pointer;transition:.15s;margin:0;}
+  .extra-switch input::after{content:"";position:absolute;width:22px;height:22px;border-radius:50%;background:#fff;left:3px;top:3px;transition:.15s;}
+  .extra-switch input:checked{background:#c026d3;} .extra-switch input:checked::after{left:23px;}
+  .extra-switch input:focus-visible{outline:3px solid #f0abfc;outline-offset:2px;}
+  .extra-form{display:grid;grid-template-columns:2fr 1fr;gap:10px;margin-top:12px;}
+  .extra-form[hidden]{display:none;}
+  .extra-form label{display:grid;gap:4px;font-size:13px;font-weight:800;color:#334155;}
+  .extra-form input{border:1.5px solid #d8b4fe;border-radius:10px;padding:10px;font:inherit;font-size:15px;min-width:0;width:100%;box-sizing:border-box;}
+  .extra-bar{display:none;}
+  body.extra-mode .extra-panel{background:#fdf4ff;border-color:#c026d3;}
+  body.extra-mode .extra-bar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:90;background:#701a75;color:#fff;padding:11px 16px;gap:12px;align-items:center;justify-content:space-between;box-shadow:0 -6px 20px rgba(0,0,0,.25);}
+  .extra-bar .names{font-size:14px;font-weight:800;min-width:0;max-height:3.2em;overflow:auto;}
+  .extra-bar button{flex:none;border:0;border-radius:11px;padding:11px 16px;background:#fff;color:#701a75;font:inherit;font-weight:900;cursor:pointer;}
+  .extra-bar button:disabled{opacity:.5;cursor:not-allowed;}
+  body.extra-mode{padding-bottom:84px;}
+  body.extra-mode .stu-picker,body.extra-mode .class-tools,body.extra-mode .att-toolbar-regular{display:none !important;}
+  body.extra-mode .stu-card[data-saved="1"]{opacity:.45;}
+  body.extra-mode .stu-card.extra-picked{outline:3px solid #c026d3;background:#fae8ff;}
+  .extra-tag{font-size:10.5px;font-weight:900;color:#86198f;background:#f5d0fe;border-radius:8px;padding:2px 6px;margin:2px auto;overflow-wrap:anywhere;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  @media(max-width:640px){.extra-form{grid-template-columns:1fr;}}
   .pay-after-badge{display:inline-block;margin:1px auto 2px;font-size:10.5px;font-weight:900;color:#7c2d12;
     background:linear-gradient(90deg,#fde68a,#fdba74);border:1px solid #f59e0b;border-radius:999px;padding:1px 7px;white-space:nowrap;}
   .nr-card{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 2px;border-radius:11px;
@@ -1011,6 +1034,21 @@
       </div>
     </details>
 
+    <div class="card extra-panel">
+      <label class="extra-switch"><input type="checkbox" id="extraToggle" autocomplete="off" onchange="setExtraMode(this.checked)"> ➕ โหมดหักเพิ่ม (มาเรียนเพิ่มวันอื่น)</label>
+      <div class="muted" style="margin-top:5px;">เลือกเฉพาะคนที่จะหักจากคอร์สหลัก ไม่ต้องเช็คชื่อครบทั้งห้อง หักคนละ 1 ครั้ง ลงวันที่ <b>{{ selected_date|date:"d/m/Y" }}</b> (เปลี่ยนวันที่ได้ที่ด้านบนของหน้า)</div>
+      <div class="extra-form" id="extraForm" hidden>
+        <label>หักเพราะอะไร (ใช้เหมือนกันทุกคนที่เลือก · ผู้ปกครองเห็นข้อความนี้)
+          <input id="extraReason" maxlength="200" autocomplete="off" placeholder="เช่น เรียนเสริมก่อนสอบ วันพุธ" oninput="updateExtraBar()"></label>
+        <label>🔍 ค้นหานักเรียนทุกห้อง
+          <input id="extraSearch" autocomplete="off" placeholder="ชื่อเล่น / ชื่อจริง" oninput="extraFilter()"></label>
+      </div>
+    </div>
+    <div class="extra-bar">
+      <div class="names" id="extraNames" aria-live="polite">แตะรูปนักเรียนเพื่อเลือก</div>
+      <button type="button" id="extraSave" onclick="return submitExtra()" disabled>หักเพิ่ม 0 คน</button>
+    </div>
+
     <!-- Class accordions -->
     <div class="grid" style="gap:12px;">
       {% for cls in classes %}
@@ -1053,7 +1091,7 @@
             </div>
 
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-              <div class="date-row">
+              <div class="date-row att-toolbar-regular">
                 <span class="muted">วันที่:</span>
                 <input type="date" id="date-{{ cls.id }}" value="{{ selected_date|date:'Y-m-d' }}" />
                 <button class="btn-go" onclick="return gotoDateForClass({{ cls.id }})">ไป</button>
@@ -1061,10 +1099,10 @@
               <span class="save-state {% if s.total|default:0 > 0 %}saved{% endif %}" id="saveState-{{ cls.id }}">
                 {% if s.total|default:0 > 0 %}บันทึกแล้ว{% else %}ยังไม่บันทึก{% endif %}
               </span>
-              <button class="btn-submit-cls" style="background:#059669;" onclick="return markAllPresent({{ cls.id }})">
+              <button class="btn-submit-cls att-toolbar-regular" style="background:#059669;" onclick="return markAllPresent({{ cls.id }})">
                 ✅ มาทั้งหมด
               </button>
-              <button class="btn-submit-cls" id="submitBtn-{{ cls.id }}" onclick="return submitClass({{ cls.id }})">
+              <button class="btn-submit-cls att-toolbar-regular" id="submitBtn-{{ cls.id }}" onclick="return submitClass({{ cls.id }})">
                 ✓ บันทึกห้องนี้
               </button>
             </div>
@@ -1096,6 +1134,8 @@
                   <div class="stu-card {% if a and a.status == 'present' %}is-present{% elif a and a.status == 'excused' %}is-excused{% elif a and a.status == 'excused_half' %}is-excused_half{% elif a and a.status == 'no_show' %}is-no_show{% endif %}"
                        id="row-{{ e.id }}"
                        data-att-row
+                       data-saved="{% if a %}1{% endif %}"
+                       data-nick="{{ e.student.nickname|default:e.student.full_name }}"
                        data-class="{{ cls.id }}"
                        data-status="{% if a and a.status %}{{ a.status }}{% else %}none{% endif %}"
                        data-search="{{ e.sale_run_no|default:'' }} {{ e.student.nickname|default:'' }} {{ e.student.full_name|default:'' }} {{ e.student.grade_level|default:'' }}">
@@ -1116,6 +1156,7 @@
                     </div>
                     {% if e.student.is_free_study %}<div class="pay-after-badge" style="background:linear-gradient(90deg,#bbf7d0,#86efac);border-color:#22c55e;color:#14532d;" title="นักเรียนเรียนฟรี · ไม่นำไปคิดรายได้">🎁 เรียนฟรี</div>{% endif %}
                     {% if e.pay_after_class %}<div class="pay-after-badge" title="คอร์สแบบจ่ายหลังเรียน · เรียนเกินได้ {{ e.pay_after_sessions }} ครั้งก่อนครบคอร์ส">💸 จ่ายหลังเรียน</div>{% endif %}
+                    {% if a.extra_reason %}<div class="extra-tag" title="{{ a.extra_reason }}">➕ หักเพิ่ม: {{ a.extra_reason }}</div>{% endif %}
                     <div class="stu-full" title="{{ e.student.full_name|default:'-' }}">{{ e.student.full_name|default:"-" }}</div>
 
                     <div class="stu-sessions">
@@ -1274,7 +1315,84 @@
     }
   });
 
+  /* ================================================
+     โหมดหักเพิ่ม
+  ================================================ */
+  const EXTRA_DATE="{{ selected_date|date:'Y-m-d' }}";
+  let extraMode=false;
+  const extraPicks=new Map();
+
+  function setExtraMode(on){
+    if(on && Object.values(picks).some(p=>Object.keys(p).length)){
+      alert("มีการเช็คชื่อที่ยังไม่ได้บันทึก กรุณากดบันทึกห้องนั้นก่อน แล้วค่อยเปิดโหมดหักเพิ่ม");
+      document.getElementById("extraToggle").checked=false;
+      return;
+    }
+    extraMode=on;
+    document.body.classList.toggle("extra-mode",on);
+    document.getElementById("extraForm").hidden=!on;
+    document.getElementById("extraSearch").value="";
+    extraPicks.clear();
+    document.querySelectorAll(".stu-card.extra-picked").forEach(r=>r.classList.remove("extra-picked"));
+    Object.keys(classFilters).forEach(cid=>on?null:filterRows(cid));
+    if(on){ extraFilter(); document.getElementById("extraReason").focus(); }
+    updateExtraBar();
+  }
+
+  function toggleExtra(eid){
+    const row=document.getElementById("row-"+eid);
+    if(!row)return false;
+    if(row.dataset.saved==="1"){ showToast("คนนี้มีการเช็คชื่อของวันนี้อยู่แล้ว"); return false; }
+    if(extraPicks.has(eid))extraPicks.delete(eid); else extraPicks.set(eid,row.dataset.nick||"-");
+    row.classList.toggle("extra-picked",extraPicks.has(eid));
+    updateExtraBar();
+    return false;
+  }
+
+  function updateExtraBar(){
+    const n=extraPicks.size, reason=document.getElementById("extraReason").value.trim();
+    const btn=document.getElementById("extraSave");
+    btn.textContent="หักเพิ่ม "+n+" คน"; btn.disabled=!n||!reason;
+    document.getElementById("extraNames").textContent=!n?"แตะรูปนักเรียนเพื่อเลือก"
+      :[...extraPicks.values()].join(", ")+(reason?"":" · กรอกเหตุผลก่อน");
+  }
+
+  function extraFilter(){
+    const q=document.getElementById("extraSearch").value.toLowerCase().trim();
+    document.querySelectorAll("details[id^='classCard-']").forEach(det=>{
+      let hit=false;
+      det.querySelectorAll(".stu-card[data-att-row]").forEach(row=>{
+        const ok=!q||(row.dataset.search||"").toLowerCase().includes(q);
+        row.style.display=ok?"":"none"; hit=hit||ok;
+      });
+      if(q)det.open=hit;
+    });
+  }
+
+  async function submitExtra(){
+    const reason=document.getElementById("extraReason").value.trim(), btn=document.getElementById("extraSave");
+    if(!extraPicks.size||!reason)return false;
+    if(!confirm("หักเพิ่มคนละ 1 ครั้ง วันที่ {{ selected_date|date:'d/m/Y' }}\n"+[...extraPicks.values()].join(", ")+"\nเหตุผล: "+reason))return false;
+    btn.disabled=true; btn.textContent="กำลังบันทึก...";
+    try{
+      const res=await fetch("/attendance/extra-submit/",{
+        method:"POST",
+        headers:{"Content-Type":"application/json","X-CSRFToken":csrftoken},
+        body:JSON.stringify({date:EXTRA_DATE,reason:reason,enrollment_ids:[...extraPicks.keys()]})
+      });
+      const data=await res.json();
+      if(!res.ok||!data.ok)throw new Error(data.error||"บันทึกไม่สำเร็จ");
+      showToast("หักเพิ่มแล้ว "+data.count+" คน");
+      setTimeout(()=>window.location.reload(),900);
+    }catch(err){
+      alert(err.message||"บันทึกไม่สำเร็จ กรุณาลองใหม่");
+      updateExtraBar();
+    }
+    return false;
+  }
+
   function pickStatus(cid,eid,status){
+    if(extraMode)return toggleExtra(eid);
     ensureClass(cid);
     picks[cid][eid]=status;
     const row=document.getElementById("row-"+eid);
@@ -1605,7 +1723,7 @@
         const lastEl=document.getElementById("last-"+it.enrollment_id);
         if(lastEl)lastEl.textContent=serverNow;
         const row=document.getElementById("row-"+it.enrollment_id);
-        if(row)row.dataset.status=it.status;
+        if(row){row.dataset.status=it.status;row.dataset.saved="1";}
         markButtons(it.enrollment_id,it.status);
       }
 

@@ -40,6 +40,12 @@
   .ar-row.no_show .ar-tag{background:#fee2e2;color:#b91c1c;}
   .ar-row.half_leave{background:#fff7ed;border-color:#fdba74;} .ar-row.half_leave .ar-dot{background:#f97316;}
   .ar-row.half_leave .ar-tag{background:#fed7aa;color:#9a3412;}
+  .ar .ar-row.extra{background:#fdf4ff;border:1.5px solid #e879f9;}
+  .ar .ar-row.extra .ar-dot{background:#c026d3;position:relative;overflow:visible;}
+  .ar .ar-row.extra .ar-dot i{position:absolute;right:-5px;top:-5px;width:15px;height:15px;border-radius:50%;background:#fff;
+    border:1.5px solid #c026d3;color:#c026d3;font-style:normal;font-size:12px;line-height:12px;text-align:center;font-weight:900;}
+  .ar .ar-row.extra .ar-sub{color:#86198f;overflow-wrap:anywhere;}
+  .ar .ar-row.extra .ar-tag{background:#f5d0fe;color:#86198f;}
   .ar-row.excused{background:#eff6ff;border-color:#bfdbfe;} .ar-row.excused .ar-dot{background:#dbeafe;font-size:13px;}
   .ar-row.excused .ar-tag{background:#dbeafe;color:#1d4ed8;}
   .ar-row.adjust{background:#fefce8;border-color:#fde047;} .ar-row.adjust .ar-dot{background:#eab308;font-size:11px;}
@@ -94,6 +100,7 @@
       <span>
         {% if att.is_window %}{{ att.window_count|sessions }} ครั้งล่าสุด{% else %}{% if att.rounds_count > 1 %}รอบที่ {{ att.round_number }} · {% endif %}คอร์ส {{ att.total_sessions|sessions }} ครั้ง{% endif %}
         {% if att.is_installment %} · แบ่งชำระ {{ att.groups|length }} ส่วน{% endif %}
+        {% if att.extra_count %} · <span style="color:#a21caf;">+ หักเพิ่ม {{ att.extra_count }} ครั้ง</span>{% endif %}
       </span>
       {% if att.window_start %}<small>เริ่ม {{ att.window_start|date:"d/m/Y" }}</small>{% endif %}
     </div>
@@ -138,6 +145,11 @@
               <div class="ar-row adjust"><div class="ar-dot">{{ r.label }}</div>
                 <div><div class="ar-date">{{ r.date_label }}</div><div class="ar-sub">{{ r.reason|truncatechars:60 }}</div></div>
                 <div class="ar-tag">{% if r.is_increase %}ปรับเพิ่ม{% else %}ปรับลด{% endif %}</div></div>
+            {% elif r.extra_reason %}
+              <div class="ar-row extra"><div class="ar-dot">{{ r.label }}<i>+</i></div>
+                <div><div class="ar-date">{{ r.date_label }}</div>
+                  <div class="ar-sub">{{ r.weekday_label }} · {{ r.extra_reason }}</div></div>
+                <div class="ar-tag">{% if r.kind == "present" %}+ หักเพิ่ม{% elif r.kind == "half_leave" %}+ หักเพิ่ม ½{% else %}+ ขาด{% endif %}</div></div>
             {% else %}
               <div class="ar-row {{ r.kind }}"><div class="ar-dot">{{ r.label }}</div>
                 <div><div class="ar-date">{{ r.date_label }}</div>

@@ -30,6 +30,7 @@ from openpyxl.utils import get_column_letter
 logger = logging.getLogger(__name__)
 
 from . import print_supplies
+from .replays import already_charged_for as replay_already_charged_for
 from .models import (
     Student,
     School,
@@ -63,6 +64,7 @@ from .models import (
     OtherIncome,
     CoursePackage,
     CoursePackageInstallment,
+    ReplayLesson,
     SessionAdjustment,
     SchoolExpense,
     Tutor,
@@ -591,6 +593,7 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         "enrollments": roster,
         "closed_enrollments": closed_enrollments,
         "att_map": att_map,
+        "replay_lessons": ReplayLesson.objects.order_by("-is_active", "-created_at")[:60],
         "summary_by_class_id": summary_by_class_id,
         "seats_summary_by_class_id": seats_summary_by_class_id,
         "global_summary": global_summary,
@@ -4059,7 +4062,12 @@ def attendance_extra_submit(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"ok": False, "error": "ข้อมูลไม่ถูกต้อง"}, status=400)
     att_date = _safe_date(payload.get("date"))
     reason = " ".join(str(payload.get("reason") or "").split())
+    lesson = None
     error = ""
+    if payload.get("replay_lesson"):
+        lesson = ReplayLesson.objects.filter(id=int(payload["replay_lesson"])).first() if str(payload["replay_lesson"]).isdigit() else None
+        if not lesson:
+            return JsonResponse({"ok": False, "error": "ไม่พบชุดคลิปที่เลือก กรุณารีเฟรชหน้า"}, status=400)
     if not att_date:
         error = "วันที่ไม่ถูกต้อง"
     elif att_date > timezone.localdate():
@@ -4074,6 +4082,9 @@ def attendance_extra_submit(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"ok": False, "error": error}, status=400)
 
     with transaction.atomic():
+        # Same lock the replay pages take, so watching and recording the same
+        # student at once cannot both deduct.
+        list(Student.objects.select_for_update(of=("self",)).filter(enrollments__id__in=ids).order_by("id"))
         enrollments = list(
             Enrollment.objects.select_for_update(of=("self",))
             .select_related("student")
@@ -4092,10 +4103,18 @@ def attendance_extra_submit(request: HttpRequest) -> JsonResponse:
                 "ok": False,
                 "error": f"ยังไม่ได้บันทึกใคร เพราะมีการเช็คชื่อของวันนั้นอยู่แล้ว: {names}",
             }, status=400)
+        if lesson:
+            charged = replay_already_charged_for(lesson, {e.student_id for e in enrollments})
+            if charged:
+                names = ", ".join(e.student.nickname or e.student.full_name for e in enrollments if e.student_id in charged)
+                return JsonResponse({
+                    "ok": False,
+                    "error": f"ยังไม่ได้บันทึกใคร เพราะดูคลิปชุดนี้และถูกหักไปแล้ว: {names} — เอาออกจากรายการแล้วบันทึกใหม่",
+                }, status=400)
         for e in enrollments:
             Attendance.objects.create(
                 student=e.student, enrollment=e, attendance_date=att_date,
-                status=Attendance.Status.PRESENT, extra_reason=reason,
+                status=Attendance.Status.PRESENT, extra_reason=reason, replay_lesson=lesson,
             )
     return JsonResponse({"ok": True, "count": len(enrollments)})
 

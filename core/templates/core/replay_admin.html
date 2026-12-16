@@ -20,7 +20,7 @@
 {% endblock %}
 {% block content %}
 <div class="rp">
-  <div class="hero"><div><h1>🎬 คลิปติวย้อนหลัง (หลังบ้าน)</h1><div style="font-size:13px;font-weight:700">ใส่ลิงก์ YouTube ได้ 3 คลิปต่อหัวข้อ · นักเรียนเข้าดูที่ <b>www.pkanoontutor.com/replay/</b> ด้วยเบอร์ผู้ปกครอง · เปิดดูครั้งแรกหัก 1 ครั้ง</div></div>
+  <div class="hero"><div><h1>🎬 คลิปติวย้อนหลัง (หลังบ้าน)</h1><div style="font-size:13px;font-weight:700">ตั้งจำนวนคลิปและจำนวนครั้งที่หักก่อน แล้วทยอยใส่ลิงก์ YouTube ทีละคลิป · นักเรียนเข้าดูที่ <b>www.pkanoontutor.com/replay/</b> ด้วยเบอร์ผู้ปกครอง · หักครั้งเดียวต่อชุด</div></div>
     <div><a href="/replay/" target="_blank">👀 หน้านักเรียน</a><a href="/pkanoon-admin-tool/">← Admin Tool</a></div></div>
 
   {% if edit or new %}
@@ -31,27 +31,40 @@
         <label>ชื่อหัวข้อ <input class="in" name="title" value="{{ edit.title|default:'' }}" required placeholder="เช่น ป.6 คณิต เศษส่วน (เสาร์ 12 ธ.ค.)"></label>
         <label>คลาส (ไม่บังคับ) <select class="in" name="tutoring_class"><option value="">— ทุกคลาส —</option>{% for c in classes %}<option value="{{ c.id }}" {% if edit.tutoring_class_id == c.id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
         <label>วันที่สอน <input class="in" type="date" name="class_date" value="{{ edit.class_date|date:'Y-m-d' }}"></label>
-        <label>ชื่อคลิป 1 <input class="in" name="video1_label" value="{{ edit.video1_label|default:'' }}" placeholder="คลิปที่ 1"></label>
-        <label>ลิงก์ YouTube คลิป 1 <input class="in" name="video1" value="{{ edit.video1|default:'' }}" placeholder="https://youtu.be/..."></label>
-        <label>ชื่อคลิป 2 <input class="in" name="video2_label" value="{{ edit.video2_label|default:'' }}" placeholder="คลิปที่ 2"></label>
-        <label>ลิงก์ YouTube คลิป 2 <input class="in" name="video2" value="{{ edit.video2|default:'' }}" placeholder="https://youtu.be/..."></label>
-        <label>ชื่อคลิป 3 <input class="in" name="video3_label" value="{{ edit.video3_label|default:'' }}" placeholder="คลิปที่ 3"></label>
-        <label>ลิงก์ YouTube คลิป 3 <input class="in" name="video3" value="{{ edit.video3|default:'' }}" placeholder="https://youtu.be/..."></label>
+        <label>ชุดนี้จะมีทั้งหมดกี่คลิป <input class="in" type="number" name="planned_clips" min="1" max="50" required value="{{ edit.planned_clips|default:3 }}"></label>
+        <label>หักทั้งหมดกี่ครั้ง (หักครั้งเดียวตอนเข้าดูครั้งแรก) <input class="in" type="number" name="deduct_sessions" min="1" max="20" required value="{{ edit.deduct_sessions|default:1 }}"></label>
       </div>
       <label style="display:grid;gap:4px;font-size:13px;font-weight:800;margin-top:10px">รายละเอียด (แสดงในหน้ายืนยัน)<textarea class="in" name="description" rows="2">{{ edit.description|default:'' }}</textarea></label>
       <p><label style="font-weight:800"><input type="checkbox" name="is_active" {% if not edit or edit.is_active %}checked{% endif %}> เปิดให้นักเรียนดู</label></p>
-      <button class="b">💾 บันทึก</button> <a class="b soft" href="/replays/admin/">ปิด</a>
+      <button class="b">💾 {% if edit %}บันทึก{% else %}สร้างชุด แล้วไปใส่คลิป{% endif %}</button> <a class="b soft" href="/replays/admin/">ปิด</a>
     </form>
+    {% if edit %}
+    <h3 id="clips" style="margin-top:18px">🎞️ คลิปในชุดนี้ ({{ edit.videos|length }}/{{ edit.total_clips }})</h3>
+    <div class="mut" style="margin-bottom:8px">ใส่ทีละคลิปได้ บันทึกแยกกันแต่ละช่อง นักเรียนที่ยืนยันแล้วดูคลิปที่เพิ่มทีหลังได้โดยไม่หักเพิ่ม</div>
+    {% if clip_error %}<div style="background:#fee2e2;color:#991b1b;border-radius:10px;padding:9px;font-weight:800;margin-bottom:8px">❌ {{ clip_error }}</div>{% endif %}
+    <div style="display:grid;gap:8px">
+    {% for s in slots %}<form method="post" class="slot"{% if s.clip %} style="border-style:solid;background:#faf5ff"{% endif %}>{% csrf_token %}
+      <input type="hidden" name="id" value="{{ edit.id }}"><input type="hidden" name="position" value="{{ s.i }}">
+      <div><b>คลิปที่ {{ s.i }}</b> <span class="mut">{% if s.clip %}✅ ใส่เมื่อ {{ s.clip.created_at|date:"j/n/Y H:i" }}{% else %}⏳ ยังไม่ได้ใส่{% endif %}</span></div>
+      <div class="f">
+        <label>ชื่อคลิป (ไม่บังคับ) <input class="in" name="title" maxlength="120" value="{{ s.title }}" placeholder="คลิปที่ {{ s.i }}"></label>
+        <label>ลิงก์ YouTube <input class="in" name="url" maxlength="255" required value="{{ s.url }}" placeholder="https://youtu.be/..."></label>
+      </div>
+      <div><button class="b" name="act" value="save_clip">💾 บันทึกคลิปที่ {{ s.i }}</button>
+        {% if s.clip %}<button class="b red" name="act" value="remove_clip" formnovalidate onclick="return confirm('เอาคลิปที่ {{ s.i }} ออก?')">เอาออก</button>{% endif %}</div>
+    </form>{% endfor %}
+    </div>
+    {% endif %}
     <div class="mut" style="margin-top:8px">แนะนำให้ตั้งวีดีโอใน YouTube เป็น "ไม่เป็นสาธารณะ (Unlisted)" · วางลิงก์แบบ youtube.com/watch?v=… youtu.be/… หรือ /live/… ได้</div>
   </div>
   {% endif %}
 
   <div class="pn">
     <h3>📚 หัวข้อทั้งหมด <a class="b" href="?new=1" style="float:right">➕ เพิ่มหัวข้อ</a></h3>
-    <table><tr><th>หัวข้อ</th><th>คลาส</th><th>วันที่สอน</th><th>วีดีโอ</th><th>คนดู</th><th>สถานะ</th><th></th></tr>
-      {% for l, n in lessons %}<tr><td><b>{{ l.title }}</b></td><td>{{ l.tutoring_class.name|default:"ทุกคลาส" }}</td><td>{{ l.class_date|date:"j/n/Y"|default:"-" }}</td>
-        <td>{{ l.videos|length }}/3</td><td>{{ n }}</td><td>{% if l.is_active %}🟢 เปิด{% else %}⚪ ปิด{% endif %}</td><td><a class="b soft" href="?edit={{ l.id }}">แก้ไข</a></td></tr>
-      {% empty %}<tr><td colspan="7" class="mut">ยังไม่มีหัวข้อ</td></tr>{% endfor %}
+    <table><tr><th>หัวข้อ</th><th>คลาส</th><th>วันที่สอน</th><th>คลิป</th><th>หัก</th><th>คนดู</th><th>สถานะ</th><th></th></tr>
+      {% for l in lessons %}<tr><td><b>{{ l.title }}</b></td><td>{{ l.tutoring_class.name|default:"ทุกคลาส" }}</td><td>{{ l.class_date|date:"j/n/Y"|default:"-" }}</td>
+        <td>{{ l.videos|length }}/{{ l.total_clips }}</td><td>{{ l.deduct_sessions }} ครั้ง</td><td>{{ l.n_views }}</td><td>{% if l.is_active %}🟢 เปิด{% else %}⚪ ปิด{% endif %}</td><td><a class="b soft" href="?edit={{ l.id }}">แก้ไข</a></td></tr>
+      {% empty %}<tr><td colspan="8" class="mut">ยังไม่มีหัวข้อ</td></tr>{% endfor %}
     </table>
   </div>
 
@@ -59,7 +72,7 @@
     <h3>👀 ประวัติการเข้าดู (หักชั่วโมงแล้ว)</h3>
     <table><tr><th>เวลาที่เปิดครั้งแรก</th><th>นักเรียน</th><th>หัวข้อ</th><th>หักจากคอร์ส</th><th>เปิดซ้ำ</th><th>เบอร์</th></tr>
       {% for v in views %}<tr><td>{{ v.viewed_at|date:"j/n/Y H:i" }}</td><td>{{ v.student.nickname|default:v.student.full_name }} <span class="mut">{{ v.student.student_code }}</span></td><td>{{ v.lesson.title }}</td>
-        <td>{{ v.enrollment.tutoring_class.name }}{% if v.adjustment_id %} <span class="mut">(ปรับลด)</span>{% endif %}</td><td>{{ v.open_count }}</td><td>{{ v.phone }}</td></tr>
+        <td>{{ v.enrollment.tutoring_class.name }} <span class="mut">−{{ v.sessions_deducted }} ครั้ง</span></td><td>{{ v.open_count }}</td><td>{{ v.phone }}</td></tr>
       {% empty %}<tr><td colspan="6" class="mut">ยังไม่มีการเข้าดู</td></tr>{% endfor %}
     </table>
   </div>

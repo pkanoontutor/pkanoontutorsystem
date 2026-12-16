@@ -9,13 +9,14 @@
   <h1>สวัสดีน้อง{{ student.nickname|default:student.full_name }} 👋</h1>
   <div class="muted">ชั่วโมงเรียนคงเหลือ: <b style="color:#166534;font-size:18px">{{ remaining|floatformat:"-1" }}</b> ครั้ง
   {% if students|length > 1 %} · {% for s in students %}{% if s.id != student.id %}<a href="?student={{ s.id }}">สลับเป็นน้อง{{ s.nickname|default:s.full_name }}</a> {% endif %}{% endfor %}{% endif %}</div>
-  <div class="muted" style="margin-top:4px">ดูคลิปครั้งแรกจะหักชั่วโมงเรียน 1 ครั้ง · ดูซ้ำคลิปเดิมไม่หักเพิ่ม</div>
+  <div class="muted" style="margin-top:4px">หักชั่วโมงเรียนครั้งเดียวตอนเข้าดูแต่ละชุดครั้งแรก · ดูคลิปอื่นในชุดเดียวกันหรือดูซ้ำไม่หักเพิ่ม</div>
 </div>
 {% for r in rows %}
 <div class="card" style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap">
   <div><h2>{{ r.lesson.title }}</h2>
-    <div class="muted">{% if r.lesson.class_date %}สอนวันที่ {{ r.lesson.class_date|date:"j/n/Y" }} · {% endif %}{% if r.lesson.tutoring_class %}{{ r.lesson.tutoring_class.name }} · {% endif %}{{ r.lesson.videos|length }} คลิป</div>
-    {% if r.seen %}<span class="badge" style="background:#dcfce7;color:#166534">✅ เปิดดูแล้ว (หักแล้ว)</span>{% endif %}
+    <div class="muted">{% if r.lesson.class_date %}สอนวันที่ {{ r.lesson.class_date|date:"j/n/Y" }} · {% endif %}{% if r.lesson.tutoring_class %}{{ r.lesson.tutoring_class.name }} · {% endif %}{% if r.ready < r.total %}มีแล้ว {{ r.ready }} จาก {{ r.total }} คลิป (ทยอยเพิ่ม){% else %}{{ r.total }} คลิป{% endif %}</div>
+    {% if r.seen %}<span class="badge" style="background:#dcfce7;color:#166534">✅ หักแล้ว ดูได้ทุกคลิปในชุด</span>{% if r.new %} <span class="badge" style="background:#fee2e2;color:#b91c1c">🆕 มีคลิปใหม่</span>{% endif %}
+    {% else %}<span class="badge" style="background:#fef3c7;color:#92400e">ใช้ {{ r.lesson.deduct_sessions }} ครั้ง</span>{% endif %}
   </div>
   {% if r.seen %}<a class="btn" href="{% url 'core:replay_watch' r.lesson.id %}">▶ ดูต่อ</a>
   {% else %}<a class="btn" href="{% url 'core:replay_confirm' r.lesson.id %}">▶ เข้าดู</a>{% endif %}

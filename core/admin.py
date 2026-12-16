@@ -1130,13 +1130,20 @@ class CostScenarioAdmin(admin.ModelAdmin):
     inlines = (CostScenarioFixedCostInline, CostScenarioClassInline)
 
 
-from .models import ReplayLesson, ReplayView  # noqa: E402
+from .models import ReplayClip, ReplayLesson, ReplayView  # noqa: E402
+
+
+class ReplayClipInline(admin.TabularInline):
+    model = ReplayClip
+    extra = 0
 
 
 @admin.register(ReplayLesson)
 class ReplayLessonAdmin(admin.ModelAdmin):
-    list_display = ("title", "tutoring_class", "class_date", "is_active")
+    list_display = ("title", "tutoring_class", "class_date", "planned_clips", "deduct_sessions", "is_active")
     list_filter = ("is_active", "tutoring_class")
+    exclude = ("video1", "video2", "video3", "video1_label", "video2_label", "video3_label")
+    inlines = [ReplayClipInline]
     search_fields = ("title",)
 
 

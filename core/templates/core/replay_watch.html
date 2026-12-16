@@ -24,9 +24,8 @@
 {% block content %}
 <div class="card"><a href="{% url 'core:replay_home' %}">← คลิปทั้งหมด</a>
   <h1 style="margin-top:6px">{{ lesson.title }}</h1>
-  <div class="muted">หักชั่วโมงเรียนแล้วเมื่อ {{ view.viewed_at|date:"j/n/Y H:i" }} · ดูซ้ำได้ไม่หักเพิ่ม</div>
+  <div class="muted">หักชั่วโมงเรียนแล้ว {{ view.sessions_deducted }} ครั้ง เมื่อ {{ view.viewed_at|date:"j/n/Y H:i" }} · ดูได้ทุกคลิปในชุดนี้ ไม่หักเพิ่ม{% if clips|length < total %}<br>มีแล้ว {{ clips|length }} จาก {{ total }} คลิป ที่เหลือจะทยอยเพิ่ม{% endif %}</div>
 </div>
-{% with clips=lesson.videos %}
 {% if clips %}
 <div class="stage">
   <div class="frame" id="frame"><div id="ytplayer"></div><div class="shield" id="shield"></div></div>
@@ -97,5 +96,4 @@
 })();
 </script>
 {% else %}<div class="card muted">ยังไม่มีคลิปในหัวข้อนี้</div>{% endif %}
-{% endwith %}
 {% endblock %}

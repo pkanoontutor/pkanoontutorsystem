@@ -1,4 +1,5 @@
 import re
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from decimal import Decimal, ROUND_HALF_UP
 from django.utils import timezone
@@ -4069,9 +4070,10 @@ class RefundReceipt(models.Model):
 # 🎬 คลิปติวย้อนหลัง (online replay)
 # -----------------------
 class ReplayLesson(models.Model):
-    """A recorded class (up to 3 YouTube clips). Students sign in with the
-    parent's phone number, confirm, and the first view deducts 1 session
-    from their regular course. video1..3 hold YouTube links (unlisted)."""
+    """A set of YouTube clips (ReplayClip) sold as one deduction. Students
+    sign in with the parent's phone number, confirm, and the first view
+    deducts `deduct_sessions` once for the whole set, including clips added
+    later. video1..3 are legacy: 0116 copied them into ReplayClip."""
     title = models.CharField("ชื่อคลิป/หัวข้อ", max_length=255)
     description = models.TextField("รายละเอียด", blank=True)
     tutoring_class = models.ForeignKey(
@@ -4079,6 +4081,14 @@ class ReplayLesson(models.Model):
         null=True, blank=True, related_name="replay_lessons",
     )
     class_date = models.DateField("วันที่สอน", null=True, blank=True)
+    planned_clips = models.PositiveIntegerField(
+        "จำนวนคลิปทั้งหมดที่จะใส่", default=3,
+        validators=[MinValueValidator(1), MaxValueValidator(50)],
+    )
+    deduct_sessions = models.PositiveIntegerField(
+        "หักทั้งหมดกี่ครั้ง (ครั้งเดียวตอนเข้าดูครั้งแรก)", default=1,
+        validators=[MinValueValidator(1), MaxValueValidator(20)],
+    )
     video1 = models.CharField("ลิงก์ YouTube 1", max_length=255, blank=True)
     video2 = models.CharField("ลิงก์ YouTube 2", max_length=255, blank=True)
     video3 = models.CharField("ลิงก์ YouTube 3", max_length=255, blank=True)
@@ -4097,21 +4107,46 @@ class ReplayLesson(models.Model):
         return self.title
 
     def videos(self):
+        """Clips that can be played right now, in order."""
         out = []
-        for i in (1, 2, 3):
-            yid = ClassVideoClip(video_url=getattr(self, f"video{i}")).youtube_id
+        for c in self.clips.all():
+            yid = ClassVideoClip(video_url=c.url).youtube_id
             if yid:
-                out.append({"slot": i, "youtube_id": yid, "label": getattr(self, f"video{i}_label") or f"คลิปที่ {i}"})
+                out.append({"slot": c.position, "youtube_id": yid, "label": c.title or f"คลิปที่ {c.position}"})
         return out
+
+    @property
+    def total_clips(self) -> int:
+        return max([self.planned_clips] + [c.position for c in self.clips.all()])
+
+
+class ReplayClip(models.Model):
+    """One YouTube clip of a replay lesson. Clips are added one at a time
+    (e.g. one a day); adding more never deducts again."""
+    lesson = models.ForeignKey(ReplayLesson, on_delete=models.CASCADE, related_name="clips")
+    position = models.PositiveIntegerField("คลิปที่")
+    title = models.CharField("ชื่อคลิป", max_length=120, blank=True)
+    url = models.CharField("ลิงก์ YouTube", max_length=255)
+    created_at = models.DateTimeField("วันที่ใส่คลิป", default=timezone.now)
+
+    class Meta:
+        verbose_name = "Replay Clip"
+        verbose_name_plural = "Replay Clips"
+        ordering = ("position",)
+        constraints = [models.UniqueConstraint(fields=["lesson", "position"], name="uniq_replay_clip_position")]
+
+    def __str__(self) -> str:
+        return f"{self.lesson} | คลิปที่ {self.position}"
 
 
 class ReplayView(models.Model):
-    """First view of a replay by a student = 1 session deducted (once)."""
+    """First view of a replay set by a student: deducted once per set."""
     lesson = models.ForeignKey(ReplayLesson, on_delete=models.PROTECT, related_name="views")
     student = models.ForeignKey(Student, on_delete=models.PROTECT, related_name="replay_views")
     enrollment = models.ForeignKey(Enrollment, on_delete=models.PROTECT, related_name="replay_views")
     attendance = models.ForeignKey(Attendance, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     adjustment = models.ForeignKey(SessionAdjustment, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    sessions_deducted = models.PositiveIntegerField("จำนวนครั้งที่หัก", default=1)
     phone = models.CharField("เบอร์ที่ใช้เข้า", max_length=50, blank=True)
     viewed_at = models.DateTimeField(default=timezone.now)
     last_seen_at = models.DateTimeField(default=timezone.now)

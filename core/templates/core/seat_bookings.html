@@ -1,0 +1,104 @@
+{% extends "core/base.html" %}
+{% block title %}จองที่นั่งคอร์สใหม่{% endblock %}
+{% block head %}
+<style>
+  .sb{max-width:1000px;margin:0 auto 30px;display:grid;gap:14px;}
+  .sb .hero{background:linear-gradient(120deg,#0f766e,#0ea5e9);color:#fff;border-radius:20px;padding:16px 20px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;}
+  .sb .hero h1{margin:0;font-size:22px;} .sb .hero a{color:#fff;font-weight:800;font-size:13px;margin-left:10px;}
+  .pn{background:#fff;border-radius:16px;padding:14px;box-shadow:0 4px 14px rgba(15,23,42,.07);min-width:0;}
+  .pn h3{margin:0 0 8px;font-size:16px;} .mut{font-size:12.5px;color:#64748b;font-weight:700;overflow-wrap:anywhere;}
+  .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;}
+  .f label{display:grid;gap:4px;font-size:13px;font-weight:800;color:#334155;align-content:start;}
+  .in{border:1px solid #cbd5e1;border-radius:10px;padding:9px;font:inherit;font-size:15px;width:100%;box-sizing:border-box;background:#fff;}
+  .b{border:0;border-radius:10px;padding:8px 13px;font:inherit;font-weight:900;font-size:13px;background:#0f766e;color:#fff;cursor:pointer;text-decoration:none;display:inline-block;}
+  .b.soft{background:#f1f5f9;color:#334155;} .b.red{background:#fee2e2;color:#991b1b;} .b.on{background:#dcfce7;color:#166534;}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;}
+  a.pn{text-decoration:none;color:inherit;display:block;} .closed{opacity:.6;}
+  .bar{height:10px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:8px 0;} .bar i{display:block;height:100%;background:#0d9488;} .bar.full i{background:#dc2626;}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0 4px;}
+  .stats div{background:#f8fafc;border-radius:12px;padding:10px;text-align:center;font-size:12.5px;font-weight:800;color:#475569;} .stats b{display:block;font-size:28px;color:#0f172a;}
+  .stats .left b{color:#15803d;} .stats .left.zero b{color:#dc2626;}
+  .row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:9px 0;border-top:1px solid #f1f5f9;}
+  .row .who{flex:1 1 240px;min-width:0;} .acts{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
+  .msg{border-radius:12px;padding:10px 14px;font-weight:800;background:#dcfce7;color:#166534;} .msg.error{background:#fee2e2;color:#991b1b;} .msg.warning{background:#fef3c7;color:#92400e;}
+  .pick{position:relative;} .sug{position:absolute;z-index:20;left:0;right:0;top:100%;background:#fff;border:1px solid #cbd5e1;border-radius:12px;max-height:290px;overflow:auto;box-shadow:0 10px 24px rgba(15,23,42,.18);}
+  .sug button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #f1f5f9;background:#fff;padding:9px 12px;font:inherit;cursor:pointer;} .sug button:hover,.sug button:focus{background:#ecfeff;}
+  details.ed summary{cursor:pointer;font-size:13px;font-weight:800;color:#0f766e;}
+  @media(max-width:560px){.stats{grid-template-columns:1fr 1fr;}}
+</style>
+{% endblock %}
+{% block content %}
+<div class="sb">
+  <div class="hero"><div><h1>🪑 จองที่นั่งคอร์สใหม่</h1><div style="font-size:13px;font-weight:700">จดว่าใครจะมาเรียนบ้าง รับกี่ที่ เหลือกี่ที่ · ยังไม่ออกใบเสร็จและไม่หักครั้งเรียน</div></div>
+    <div>{% if course %}<a href="{% url 'core:seat_bookings' %}">← ทุกคอร์ส</a>{% endif %}<a href="/pkanoon-admin-tool/">← Admin Tool</a></div></div>
+  {% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}
+
+  {% if course %}
+  <div class="pn">
+    <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><div><h3 style="font-size:20px;margin:0">{{ course.title }}{% if not course.is_open %} <span class="mut">(ปิดรับจอง)</span>{% endif %}</h3>
+      <div class="mut">{{ course.schedule }}</div>{% if course.note %}<div class="mut" style="white-space:pre-line">{{ course.note }}</div>{% endif %}</div>
+      <div><button type="button" class="b soft" id="copyBtn">📋 คัดลอกรายชื่อ</button></div></div>
+    <div class="stats"><div><b>{{ course.seats }}</b>รับได้</div><div><b>{{ course.booked|length }}</b>จองแล้ว</div><div class="left{% if not course.left %} zero{% endif %}"><b>{{ course.left }}</b>{% if course.over %}เกินมา {{ course.over }} คน{% else %}เหลือ{% endif %}</div><div><b>{{ course.waiting|length }}</b>คิวสำรอง</div></div>
+    <div class="bar{% if not course.left %} full{% endif %}"><i style="width:{{ course.percent }}%"></i></div>
+    <details class="ed"><summary>✏️ แก้ไขคอร์ส / จำนวนที่นั่ง</summary>
+      <form method="post" style="margin-top:10px">{% csrf_token %}<input type="hidden" name="act" value="save_course"><input type="hidden" name="id" value="{{ course.id }}">
+        <div class="f"><label>ชื่อคอร์ส<input class="in" name="title" value="{{ course.title }}" maxlength="200" required></label><label>วันเวลาเรียน<input class="in" name="schedule" value="{{ course.schedule }}" maxlength="200"></label><label>รับกี่ที่นั่ง<input class="in" type="number" name="seats" min="1" max="1000" value="{{ course.seats }}" required></label><label>หมายเหตุ<textarea class="in" name="note" rows="1">{{ course.note }}</textarea></label></div>
+        <p><label style="font-weight:800"><input type="checkbox" name="is_open" {% if course.is_open %}checked{% endif %}> เปิดรับจอง</label></p><button class="b">💾 บันทึก</button></form></details>
+  </div>
+
+  {% if course.is_open %}
+  <form class="pn" method="post" id="addForm" autocomplete="off">{% csrf_token %}<input type="hidden" name="act" value="add"><input type="hidden" name="id" value="{{ course.id }}"><input type="hidden" name="student" id="sid">
+    <h3>➕ เพิ่มคนจอง{% if not course.left %} <span class="mut">(เต็มแล้ว จะเข้าคิวสำรอง)</span>{% endif %}</h3>
+    <div class="f"><div class="pick"><label>ชื่อนักเรียน<input class="in" name="name" id="nm" maxlength="200" required placeholder="พิมพ์ชื่อเล่น แล้วเลือก"></label><div class="sug" id="sug" hidden></div></div>
+      <label>เบอร์ / LINE (ไม่บังคับ)<input class="in" name="phone" maxlength="100" placeholder="นักเรียนเดิมใช้เบอร์ในระบบ"></label>
+      <label>หมายเหตุ (ไม่บังคับ)<input class="in" name="note" maxlength="300"></label></div>
+    <div class="mut" id="picked" style="margin:8px 0">เด็กใหม่ที่ไม่มีในระบบ พิมพ์ชื่อแล้วกดบันทึกได้เลย</div>
+    <label style="font-weight:800;font-size:13px;margin-right:12px"><input type="checkbox" name="is_paid" value="1"> ชำระเงินแล้ว</label><button class="b">บันทึกการจอง</button>
+  </form>
+  {% endif %}
+
+  <div class="pn"><h3>✅ จองแล้ว {{ course.booked|length }} คน <span class="mut">· ชำระเงินแล้ว {{ course.paid }}</span></h3>
+    {% for b in course.booked %}{% include "core/_seat_row.html" with n=forloop.counter %}{% empty %}<div class="mut">ยังไม่มีคนจอง</div>{% endfor %}</div>
+  {% if course.waiting %}<div class="pn"><h3>⏳ คิวสำรอง {{ course.waiting|length }} คน</h3>{% for b in course.waiting %}{% include "core/_seat_row.html" with n=forloop.counter %}{% endfor %}</div>{% endif %}
+  {% if course.cancelled %}<details class="pn ed"><summary>ยกเลิกแล้ว {{ course.cancelled|length }} คน</summary>{% for b in course.cancelled %}{% include "core/_seat_row.html" with n=forloop.counter %}{% endfor %}</details>{% endif %}
+
+  <textarea id="copyText" hidden>{{ course.title }}{% if course.schedule %} ({{ course.schedule }}){% endif %}
+จองแล้ว {{ course.booked|length }}/{{ course.seats }} เหลือ {{ course.left }} ที่
+{% for b in course.booked %}{{ forloop.counter }}. {{ b.name }}{% if b.student.grade_level %} {{ b.student.grade_level }}{% endif %}
+{% endfor %}{% if course.waiting %}คิวสำรอง
+{% for b in course.waiting %}{{ forloop.counter }}. {{ b.name }}
+{% endfor %}{% endif %}</textarea>
+  {{ students|json_script:"students" }}
+  <script>
+  (function(){
+    const all=JSON.parse(document.getElementById("students").textContent), $=id=>document.getElementById(id), nm=$("nm"), sug=$("sug");
+    $("copyBtn").onclick=async()=>{const t=$("copyText");try{await navigator.clipboard.writeText(t.value);}catch(e){t.hidden=false;t.select();document.execCommand("copy");t.hidden=true;}$("copyBtn").textContent="✅ คัดลอกแล้ว";};
+    if(!nm)return;
+    const idle=$("picked").textContent, label=s=>[s.full,s.grade,s.cls||"ไม่มีคอร์สที่เรียนอยู่"].filter(Boolean).join(" · ");
+    const query=()=>nm.value.trim().replace(/^น้อง\s*/,"").toLowerCase();
+    function choose(s){$("sid").value=s.id;nm.value=s.nick||s.full;sug.hidden=true;$("picked").textContent="✅ นักเรียนเดิม: "+label(s);}
+    nm.addEventListener("input",()=>{
+      $("sid").value="";$("picked").textContent=idle;sug.replaceChildren();
+      const q=query(), exact=s=>s.nick.toLowerCase()===q;
+      const hits=q?all.filter(s=>(s.nick+" "+s.full).toLowerCase().includes(q)).sort((a,b)=>exact(b)-exact(a)).slice(0,20):[];
+      hits.forEach(s=>{const b=document.createElement("button"),n=document.createElement("b"),d=document.createElement("div");b.type="button";n.textContent=s.nick||s.full;d.className="mut";d.textContent=label(s);b.append(n,d);b.onclick=()=>choose(s);sug.append(b);});
+      sug.hidden=!hits.length;
+    });
+    document.addEventListener("click",e=>{if(!e.target.closest(".pick"))sug.hidden=true;});
+    $("addForm").addEventListener("submit",e=>{
+      const q=query();
+      if(!$("sid").value&&all.some(s=>s.nick.toLowerCase()===q)&&!confirm("มีนักเรียนชื่อนี้ในระบบอยู่แล้ว แต่ยังไม่ได้เลือกจากรายชื่อ\nบันทึกเป็นเด็กใหม่ใช่ไหม?"))e.preventDefault();
+    });
+  })();
+  </script>
+
+  {% else %}
+  <div class="cards">{% for c in courses %}<a class="pn{% if not c.is_open %} closed{% endif %}" href="?course={{ c.id }}"><h3>{{ c.title }}</h3><div class="mut">{{ c.schedule }}{% if not c.is_open %} · ปิดรับจอง{% endif %}</div>
+    <div class="bar{% if not c.left %} full{% endif %}"><i style="width:{{ c.percent }}%"></i></div>
+    <b>จองแล้ว {{ c.booked|length }}/{{ c.seats }}</b> · {% if c.left %}<b style="color:#15803d">เหลือ {{ c.left }} ที่</b>{% else %}<b style="color:#dc2626">เต็ม</b>{% endif %}{% if c.waiting %} · สำรอง {{ c.waiting|length }}{% endif %}</a>{% empty %}<div class="pn mut">ยังไม่มีคอร์ส สร้างคอร์สแรกด้านล่าง</div>{% endfor %}</div>
+  <form class="pn" method="post">{% csrf_token %}<input type="hidden" name="act" value="save_course"><h3>➕ เปิดคอร์สใหม่</h3>
+    <div class="f"><label>ชื่อคอร์ส<input class="in" name="title" maxlength="200" required placeholder="เช่น ติวเข้ม ป.6 ช่วงปิดเทอม"></label><label>วันเวลาเรียน (ไม่บังคับ)<input class="in" name="schedule" maxlength="200" placeholder="เช่น จ–ศ 9.00–12.00"></label><label>รับกี่ที่นั่ง<input class="in" type="number" name="seats" min="1" max="1000" value="10" required></label><label>หมายเหตุ (ไม่บังคับ)<textarea class="in" name="note" rows="1"></textarea></label></div>
+    <p><button class="b">สร้างคอร์ส</button></p></form>
+  {% endif %}
+</div>
+{% endblock %}

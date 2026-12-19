@@ -4180,3 +4180,50 @@ class ReplayView(models.Model):
 
     def __str__(self) -> str:
         return f"{self.lesson} | {self.student}"
+
+
+class SeatCourse(models.Model):
+    """A course that is about to open: how many seats, and who asked for one.
+    Only a list -- booking creates no enrollment, receipt or attendance."""
+    title = models.CharField("ชื่อคอร์ส", max_length=200)
+    schedule = models.CharField("วันเวลาเรียน", max_length=200, blank=True)
+    seats = models.PositiveIntegerField("จำนวนที่นั่ง", default=10)
+    note = models.TextField("หมายเหตุ", blank=True)
+    is_open = models.BooleanField("เปิดรับจอง", default=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "Seat Course"
+        verbose_name_plural = "Seat Courses"
+        ordering = ("-is_open", "-created_at")
+
+    def __str__(self) -> str:
+        return self.title
+
+
+class SeatBooking(models.Model):
+    class Status(models.TextChoices):
+        BOOKED = "booked", "จองแล้ว"
+        WAITING = "waiting", "คิวสำรอง"
+        CANCELLED = "cancelled", "ยกเลิก"
+
+    course = models.ForeignKey(SeatCourse, on_delete=models.CASCADE, related_name="bookings")
+    student = models.ForeignKey(
+        Student, verbose_name="นักเรียนเดิม", on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="seat_bookings",
+    )
+    name = models.CharField("ชื่อ", max_length=200)
+    phone = models.CharField("เบอร์ / LINE", max_length=100, blank=True)
+    note = models.CharField("หมายเหตุ", max_length=300, blank=True)
+    status = models.CharField("สถานะ", max_length=10, choices=Status.choices, default=Status.BOOKED)
+    is_paid = models.BooleanField("ชำระเงินแล้ว", default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        verbose_name = "Seat Booking"
+        verbose_name_plural = "Seat Bookings"
+        ordering = ("created_at", "id")
+        constraints = [models.UniqueConstraint(fields=["course", "student"], name="uniq_seat_booking_student")]
+
+    def __str__(self) -> str:
+        return f"{self.course} | {self.name}"

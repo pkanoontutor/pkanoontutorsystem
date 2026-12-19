@@ -1153,3 +1153,20 @@ class ReplayViewAdmin(admin.ModelAdmin):
     list_display = ("viewed_at", "student", "lesson", "enrollment", "open_count", "phone")
     search_fields = ("student__nickname", "student__full_name", "lesson__title", "phone")
     raw_id_fields = ("student", "enrollment", "attendance", "adjustment", "lesson")
+
+
+from .models import SeatBooking, SeatCourse  # noqa: E402
+
+
+@admin.register(SeatCourse)
+class SeatCourseAdmin(admin.ModelAdmin):
+    list_display = ("title", "schedule", "seats", "is_open", "created_at")
+    search_fields = ("title",)
+
+
+@admin.register(SeatBooking)
+class SeatBookingAdmin(admin.ModelAdmin):
+    list_display = ("created_at", "course", "name", "status", "is_paid")
+    list_filter = ("status", "course")
+    search_fields = ("name", "student__full_name", "phone")
+    raw_id_fields = ("student",)

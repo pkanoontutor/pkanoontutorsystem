@@ -1,0 +1,48 @@
+{% extends "core/base.html" %}
+{% block title %}แก้ไขชีท {{ sheet.code }}{% endblock %}
+{% block head %}
+<style>
+  .se-wrap{max-width:760px;margin:0 auto 30px;display:grid;gap:12px;}
+  .se-card{background:#fff;border-radius:18px;padding:16px;box-shadow:0 4px 12px rgba(15,23,42,.07);}
+  .se-card h1{margin:0;font-size:21px;font-weight:1000;} .se-card h3{margin:0 0 10px;font-size:15px;}
+  .se-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+  .se-grid .full{grid-column:1/-1;}
+  .se-grid label{display:block;font-size:12px;font-weight:1000;color:#475569;margin-bottom:4px;}
+  .se-grid input:not([type=checkbox]):not([type=file]),.se-grid select{width:100%;box-sizing:border-box;border:1px solid #cbd5e1;border-radius:10px;padding:9px 11px;font-family:inherit;font-weight:800;font-size:14px;background:#fff;}
+  .se-err{color:#b91c1c;font-size:12px;font-weight:800;margin-top:3px;}
+  .se-check{display:flex;gap:8px;align-items:center;font-weight:900;}
+  .se-btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;}
+  .se-btn{border:0;border-radius:12px;padding:11px 18px;font-weight:1000;font-family:inherit;font-size:15px;cursor:pointer;background:#16a34a;color:#fff;text-decoration:none;}
+  .se-btn.soft{background:#f1f5f9;color:#0f172a;}
+  .se-cover{max-height:120px;border-radius:10px;display:block;margin-bottom:6px;}
+  @media(max-width:620px){.se-grid{grid-template-columns:1fr;}}
+</style>
+{% endblock %}
+{% block content %}
+<form class="se-wrap" method="post" enctype="multipart/form-data">{% csrf_token %}
+  <input type="hidden" name="next" value="{{ back }}">
+  <div class="se-card"><h1>✏️ แก้ไขชีท {{ sheet.code }}</h1>
+    <div style="color:#64748b;font-size:13px;font-weight:700;margin-top:4px">แก้แล้วกดบันทึก มีผลทุกหน้าที่ใช้ชีทนี้ทันที · จำนวนคงเหลือแก้ที่ปุ่ม ➕➖ ในหน้าคลังชีทเหมือนเดิม</div>
+    {% if form.non_field_errors %}<div class="se-err">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+  </div>
+  <div class="se-card"><h3>📘 ข้อมูลชีท</h3>
+    <div class="se-grid">
+      {% for f in form %}{% if f.name in "code title subject new_subject grade_level total_pages total_questions source_book" %}
+      <div{% if f.name == "title" %} class="full"{% endif %}><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<div class="se-err">{{ e }}</div>{% endfor %}</div>
+      {% endif %}{% endfor %}
+      <div class="full"><label>{{ form.cover_image.label }}</label>{% if sheet.cover_image %}<img class="se-cover" src="{{ sheet.cover_image.url }}" alt="">{% endif %}{{ form.cover_image }}</div>
+      <label class="se-check full">{{ form.is_active }} {{ form.is_active.label }} (ปิด = ไม่แสดงเป็นชีทที่ใช้อยู่)</label>
+    </div>
+  </div>
+  <div class="se-card"><h3>📦 คลังชีท</h3>
+    <div class="se-grid">
+      {% for f in form %}{% if f.name in "storage_location minimum_stock target_stock onedrive_url" %}
+      <div{% if f.name == "onedrive_url" or f.name == "storage_location" %} class="full"{% endif %}><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% for e in f.errors %}<div class="se-err">{{ e }}</div>{% endfor %}</div>
+      {% endif %}{% endfor %}
+      <label class="se-check full">{{ form.is_finished }} {{ form.is_finished.label }} (ย้ายไปส่วนชีทที่จบแล้ว)</label>
+    </div>
+  </div>
+  <div class="se-btns"><a class="se-btn soft" href="{{ back }}">ยกเลิก</a><button class="se-btn">💾 บันทึก</button>
+    <a class="se-btn soft" href="/adminlublub/core/sheet/{{ sheet.id }}/change/" target="_blank">หลังบ้าน (ช่องอื่นๆ)</a></div>
+</form>
+{% endblock %}

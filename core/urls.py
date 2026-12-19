@@ -9,6 +9,7 @@ from . import tutor_pay
 from . import payroll
 from . import refunds
 from . import print_supplies
+from . import sheet_edit
 
 app_name = "core"
 
@@ -91,6 +92,7 @@ urlpatterns = [
     path("weekly-tests/attendance/", views.weekly_test_set_attendance, name="weekly_test_set_attendance"),
 
     path("sheet-inventory/", views.sheet_inventory_dashboard, name="sheet_inventory_dashboard"),
+    path("sheet-inventory/sheet/<int:pk>/edit/", sheet_edit.sheet_edit, name="sheet_edit"),
     path("sheet-inventory/count/", views.sheet_inventory_count, name="sheet_inventory_count"),
     path("sheet-inventory/movements/", views.sheet_inventory_movements, name="sheet_inventory_movements"),
     path("sheet-inventory/scan/", views.sheet_inventory_scan, name="sheet_inventory_scan"),

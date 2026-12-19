@@ -311,7 +311,7 @@
                   {% endif %}
                 </div>
                 <div style="flex:1;min-width:0;">
-                  <div class="sheet-code">{{ row.sheet.code }}</div>
+                  <div class="sheet-code">{{ row.sheet.code }} <a href="{% url 'core:sheet_edit' row.sheet.id %}?next={{ request.get_full_path|urlencode }}" title="แก้ไขข้อมูลชีท (ชื่อ วิชา ระดับชั้น ฯลฯ)" style="text-decoration:none;font-size:12px;background:#eef2ff;color:#4338ca;border-radius:8px;padding:1px 7px;font-weight:900;">✏️ แก้ไข</a></div>
                   <div class="sheet-title">{{ row.sheet.title }}</div>
                   <div class="subject">{{ row.sheet.subject.name }}</div>
                 </div>

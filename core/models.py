@@ -1219,6 +1219,13 @@ class Attendance(models.Model):
         null=True, blank=True, related_name="onsite_attendances",
         help_text="มาติว onsite ของชุดนี้แล้ว ดูคลิปชุดเดียวกันจะไม่ถูกหักซ้ำ",
     )
+    # The student sat in another round this time (still charged to this
+    # enrollment); weekly tests list them under that class for the week.
+    moved_to_class = models.ForeignKey(
+        TutoringClass, verbose_name="ย้ายรอบไปเรียนห้อง", on_delete=models.SET_NULL,
+        null=True, blank=True, related_name="moved_in_attendances",
+        help_text="มีค่า = วันนี้นักเรียนย้ายไปเรียนกับห้องนี้แทนห้องของตัวเอง (หักจากคอร์สเดิม)",
+    )
 
     class Meta:
         verbose_name = "Attendance"

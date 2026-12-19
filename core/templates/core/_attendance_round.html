@@ -153,7 +153,7 @@
             {% else %}
               <div class="ar-row {{ r.kind }}"><div class="ar-dot">{{ r.label }}</div>
                 <div><div class="ar-date">{{ r.date_label }}</div>
-                  <div class="ar-sub">{% if r.kind == "half_leave" %}ลาแบบหักครึ่ง · หัก 0.5 ครั้ง{% elif r.kind == "no_show" %}ไม่ได้แจ้งล่วงหน้า · หักครั้งเรียน{% else %}{{ r.weekday_label }}{% endif %}</div></div>
+                  <div class="ar-sub">{% if r.kind == "half_leave" %}ลาแบบหักครึ่ง · หัก 0.5 ครั้ง{% elif r.kind == "no_show" %}ไม่ได้แจ้งล่วงหน้า · หักครั้งเรียน{% else %}{{ r.weekday_label }}{% endif %}{% if r.moved_to %} · <span style="color:#0369a1;font-weight:800">🔀 ย้ายรอบ: เรียนกับห้อง {{ r.moved_to }}</span>{% endif %}</div></div>
                 <div class="ar-tag">{% if r.kind == "present" %}มาเรียน{% elif r.kind == "half_leave" %}ลา ½{% else %}ขาด{% endif %}</div></div>
             {% endif %}
           {% endfor %}

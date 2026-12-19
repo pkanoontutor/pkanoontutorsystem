@@ -477,7 +477,18 @@ def dashboard(request: HttpRequest) -> HttpResponse:
     )
 
     todays_att = Attendance.objects.filter(attendance_date=selected_date)
-    att_map = {a.enrollment_id: a for a in todays_att}
+    att_map = {a.enrollment_id: a for a in todays_att.select_related("moved_to_class")}
+    # Moved to another round this weekend: shown on the student's own card,
+    # and as a visitor in the class they sat in today.
+    moved_qs = (Attendance.objects.filter(moved_to_class__isnull=False,
+                                          attendance_date__range=(selected_date - timedelta(days=1), selected_date + timedelta(days=1)))
+                .select_related("moved_to_class", "student", "enrollment__tutoring_class"))
+    moved_map = {}
+    visitors_by_class: dict[int, list] = defaultdict(list)
+    for a in moved_qs:
+        moved_map[a.enrollment_id] = a
+        if a.attendance_date == selected_date:
+            visitors_by_class[a.moved_to_class_id].append(a)
 
     summary_by_class_id = {}
     seats_summary_by_class_id = {}
@@ -593,6 +604,8 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         "enrollments": roster,
         "closed_enrollments": closed_enrollments,
         "att_map": att_map,
+        "moved_map": moved_map,
+        "visitors_by_class": dict(visitors_by_class),
         "replay_lessons": ReplayLesson.objects.order_by("-is_active", "-created_at")[:60],
         "summary_by_class_id": summary_by_class_id,
         "seats_summary_by_class_id": seats_summary_by_class_id,
@@ -3966,7 +3979,13 @@ def attendance_submit(request: HttpRequest) -> JsonResponse:
         .values_list("enrollment_id", flat=True)
     )
 
-    required_ids = set(enroll_map.keys()) - already_checked_ids
+    moved_ids = set(
+        Attendance.objects.filter(
+            enrollment_id__in=enroll_map.keys(), moved_to_class__isnull=False,
+            attendance_date__range=(selected_date - timedelta(days=1), selected_date + timedelta(days=1)),
+        ).values_list("enrollment_id", flat=True)
+    )
+    required_ids = set(enroll_map.keys()) - already_checked_ids - moved_ids
     submitted_ids = {it["enrollment_id"] for it in normalized_items}
 
     missing = sorted(list(required_ids - submitted_ids))
@@ -4046,6 +4065,51 @@ def attendance_submit(request: HttpRequest) -> JsonResponse:
         "checked_at_map": checked_at_map,
         "server_now_text": _fmt_dt_th(now),
     })
+
+
+@require_POST
+@login_required
+def attendance_move_submit(request: HttpRequest) -> JsonResponse:
+    """One student sits in another round: present, charged to their own
+    course, remembered as moved_to_class. {"undo": true} removes it."""
+    try:
+        payload = json.loads(request.body.decode("utf-8") or "{}")
+    except ValueError:
+        return JsonResponse({"ok": False, "error": "Invalid JSON"}, status=400)
+    att_date = _parse_date(payload.get("date"))
+    enrollment = Enrollment.objects.select_related("student", "tutoring_class").filter(
+        id=_id_or_none(payload.get("enrollment_id")), is_active=True).first()
+    if not enrollment:
+        return JsonResponse({"ok": False, "error": "ไม่พบคอร์สของนักเรียน"}, status=400)
+    if payload.get("undo"):
+        n, _ = Attendance.objects.filter(enrollment=enrollment, attendance_date=att_date, moved_to_class__isnull=False).delete()
+        return JsonResponse({"ok": True, "removed": n})
+    target = TutoringClass.objects.filter(id=_id_or_none(payload.get("to_class_id")), is_active=True).first()
+    if not target or target.id == enrollment.tutoring_class_id:
+        return JsonResponse({"ok": False, "error": "กรุณาเลือกห้องอื่นที่น้องย้ายไปเรียน"}, status=400)
+    if att_date > timezone.localdate():
+        return JsonResponse({"ok": False, "error": "บันทึกล่วงหน้าไม่ได้ เลือกวันที่เรียนจริง"}, status=400)
+    with transaction.atomic():
+        Enrollment.objects.select_for_update().filter(pk=enrollment.pk).first()
+        near = list(Attendance.objects.filter(
+            enrollment=enrollment, extra_reason="",
+            attendance_date__range=(att_date - timedelta(days=1), att_date + timedelta(days=1)),
+        ).exclude(attendance_date=att_date))
+        charged = [a for a in near if a.deducted and not a.moved_to_class_id]
+        if charged:
+            return JsonResponse({"ok": False, "error": (
+                f"น้องถูกเช็คชื่อในห้องตัวเองวันที่ {charged[0].attendance_date:%d/%m} แล้ว ({charged[0].get_status_display()}) "
+                "— ถ้าย้ายรอบจริง ให้เปลี่ยนวันนั้นเป็น ลา หรือล้างก่อน จะได้ไม่ถูกหักซ้ำ")}, status=400)
+        att = Attendance.objects.filter(enrollment=enrollment, attendance_date=att_date).first()
+        if att and att.extra_reason:
+            return JsonResponse({"ok": False, "error": "วันนี้น้องถูกบันทึกเป็นหักเพิ่มแล้ว"}, status=400)
+        att = att or Attendance(student=enrollment.student, enrollment=enrollment, attendance_date=att_date)
+        att.status = Attendance.Status.PRESENT
+        att.moved_to_class = target
+        att.checked_at = timezone.now()
+        att.save()
+    enrollment.refresh_from_db()
+    return JsonResponse({"ok": True, "to_class": target.name, "remaining": _sessions_num(enrollment.remaining_sessions)})
 
 
 @require_POST
@@ -4282,7 +4346,8 @@ def attendance_details(request: HttpRequest) -> HttpResponse:
     all_att = (
         Attendance.objects
         .filter(enrollment__in=enrollments)
-        .only("enrollment_id", "attendance_date", "status", "checked_at", "extra_reason")
+        .select_related("moved_to_class")
+        .only("enrollment_id", "attendance_date", "status", "checked_at", "extra_reason", "moved_to_class__name")
         .order_by("attendance_date", "checked_at")
         .all()
     )
@@ -4293,6 +4358,7 @@ def attendance_details(request: HttpRequest) -> HttpResponse:
             "date": a.attendance_date,
             "status": a.status,
             "extra_reason": a.extra_reason,
+            "moved_to": a.moved_to_class.name if a.moved_to_class_id else "",
         })
 
     grouped_rows: dict[int, list[dict]] = {}
@@ -4345,6 +4411,7 @@ def _attendance_edit_weeks(enrollment) -> list[dict]:
         status = a.status if a else ""
         out.append({"date": d, "label": _thai_schedule_date(d), "status": status,
                     "extra_reason": a.extra_reason if a else "",
+                    "moved_to": a.moved_to_class.name if a and a.moved_to_class_id else "",
                     "status_label": labels.get(status, "ยังไม่เช็คชื่อ")})
     return out
 
@@ -7227,6 +7294,7 @@ def _attendance_round_view(enrollment, round_index: int | None = None) -> dict:
             "date_label": _thai_date_label(a.attendance_date),
             "weekday_label": _thai_weekday_label(a.attendance_date),
             "extra_reason": a.extra_reason,
+            "moved_to": a.moved_to_class.name if a.moved_to_class_id else "",
         }))
 
     window_start = consumed[0].attendance_date if consumed else None
@@ -7361,6 +7429,7 @@ def _attendance_window_view(enrollment, count) -> dict:
             "date_label": _thai_date_label(a.attendance_date),
             "weekday_label": _thai_weekday_label(a.attendance_date),
             "extra_reason": a.extra_reason,
+            "moved_to": a.moved_to_class.name if a.moved_to_class_id else "",
         }))
     excused = 0
     if start:
@@ -7890,6 +7959,16 @@ def _weekly_test_grade_tests_map(week_start: date, grade_keys: list[str] | None 
     return {t.grade_level: t for t in qs}
 
 
+def _weekly_test_moved_map(week_start: date) -> dict:
+    """enrollment_id -> the attendance where the student sat in another round
+    this weekend."""
+    return {
+        a.enrollment_id: a for a in Attendance.objects.select_related("moved_to_class").filter(
+            moved_to_class__isnull=False, moved_to_class__is_active=True,
+            attendance_date__in=(week_start, week_start + timedelta(days=1)))
+    }
+
+
 def _weekly_test_saved_or_current_row(
     *,
     week_start: date,
@@ -7999,6 +8078,15 @@ def _weekly_test_build_week_context(
         attendance_date__in=attendance_dates,
     ).select_related("enrollment")
     att_map = {(a.enrollment_id, a.attendance_date): a for a in atts}
+    moved_map = _weekly_test_moved_map(week_start)
+    if moved_map:
+        # students who moved INTO these classes for the week
+        enrollments += list(
+            Enrollment.objects.select_related("student", "tutoring_class", "student__school")
+            .filter(id__in=[eid for eid, a in moved_map.items() if a.moved_to_class_id in class_ids])
+            .exclude(id__in=enrollment_ids)
+        )
+        enrollment_ids = [e.id for e in enrollments]
 
     score_map = {}
     if test_ids:
@@ -8012,6 +8100,7 @@ def _weekly_test_build_week_context(
     rows_by_class: dict[int, list[dict]] = defaultdict(list)
     rows_by_grade: dict[str, list[dict]] = defaultdict(list)
     all_rows: list[dict] = []
+    class_lookup_ids = set(class_ids)
 
     for e in enrollments:
         grade_key = class_grade_map.get(e.tutoring_class_id, "")
@@ -8027,7 +8116,19 @@ def _weekly_test_build_week_context(
             class_grade_key=grade_key,
             use_saved_status=use_saved_status,
         )
-        rows_by_class[e.tutoring_class_id].append(row)
+        moved = moved_map.get(e.id)
+        home_id = e.tutoring_class_id
+        if moved:
+            row = _weekly_test_saved_or_current_row(
+                week_start=week_start, weekly_test=weekly_test, enrollment=e, attendance=moved,
+                score=score, class_grade_key=grade_key, use_saved_status=use_saved_status,
+            )
+            row.update({"attendance_date": moved.attendance_date, "class": moved.moved_to_class,
+                        "moved_from": e.tutoring_class.name})
+            home_id = moved.moved_to_class_id
+        if home_id not in class_lookup_ids:
+            continue
+        rows_by_class[home_id].append(row)
         rows_by_grade[grade_key].append(row)
         all_rows.append(row)
 
@@ -8167,6 +8268,12 @@ def _weekly_test_save_scores(request: HttpRequest, weekly_test: WeeklyTest, week
             tutoring_class__is_active=True,
         )
     )
+    moved_map = _weekly_test_moved_map(week_start)
+    have = {e.id for e in enrollments}
+    enrollments += list(
+        Enrollment.objects.select_related("student", "tutoring_class")
+        .filter(id__in=[eid for eid, a in moved_map.items() if a.moved_to_class_id in class_map and eid not in have])
+    )
     enrollment_ids = [e.id for e in enrollments]
     attendance_dates = {week_start, week_start + timedelta(days=1)}
     att_map = {
@@ -8177,9 +8284,16 @@ def _weekly_test_save_scores(request: HttpRequest, weekly_test: WeeklyTest, week
     saved = 0
     with transaction.atomic():
         for e in enrollments:
-            cls = e.tutoring_class
-            att_date = _weekly_test_class_date(week_start, cls)
-            att = att_map.get((e.id, att_date))
+            moved = moved_map.get(e.id)
+            if moved:
+                # scored in the round they sat in this week
+                if moved.moved_to_class_id not in class_map:
+                    continue
+                cls, att_date, att = moved.moved_to_class, moved.attendance_date, moved
+            else:
+                cls = e.tutoring_class
+                att_date = _weekly_test_class_date(week_start, cls)
+                att = att_map.get((e.id, att_date))
             att_status = _weekly_test_attendance_status(att)
             result = (request.POST.get(f"result_{e.id}") or "").strip()
             if att_status != WeeklyTestScore.AttendanceStatus.PRESENT or result not in valid_results:

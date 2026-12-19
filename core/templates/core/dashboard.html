@@ -446,6 +446,11 @@
   body.extra-mode .stu-picker,body.extra-mode .class-tools,body.extra-mode .att-toolbar-regular{display:none !important;}
   body.extra-mode .stu-card[data-saved="1"]{opacity:.45;}
   body.extra-mode .stu-card.extra-picked{outline:3px solid #c026d3;background:#fae8ff;}
+  .move-tag{font-size:10.5px;font-weight:900;color:#075985;background:#e0f2fe;border-radius:8px;padding:2px 6px;margin:2px auto;line-height:1.5;}
+  .move-tag button,.move-visitors button{border:0;background:transparent;color:#b91c1c;font-weight:900;cursor:pointer;padding:0 2px;}
+  .move-visitors{margin:6px 0 8px;padding:8px 10px;border-radius:12px;background:#e0f2fe;color:#075985;font-size:13px;font-weight:800;display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+  .move-visitors span{background:#fff;border-radius:999px;padding:3px 10px;}
+  .move-visitors small{color:#64748b;font-weight:700;}
   .extra-tag{font-size:10.5px;font-weight:900;color:#86198f;background:#f5d0fe;border-radius:8px;padding:2px 6px;margin:2px auto;overflow-wrap:anywhere;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
   @media(max-width:640px){.extra-form{grid-template-columns:1fr;}}
   .pay-after-badge{display:inline-block;margin:1px auto 2px;font-size:10.5px;font-weight:900;color:#7c2d12;
@@ -1127,6 +1132,10 @@
             </div>
           </div>
 
+          {% with vs=visitors_by_class|get_item:cls.id %}{% if vs %}
+          <div class="move-visitors">🔀 ย้ายรอบมาเรียนห้องนี้วันนี้ ({{ vs|length }} คน):
+            {% for v in vs %}<span>{{ v.student.nickname|default:v.student.full_name }} <small>จาก {{ v.enrollment.tutoring_class.name }}</small> <button type="button" onclick="return undoMove({{ v.enrollment_id }})" title="ยกเลิกการย้ายรอบ">✕</button></span>{% endfor %}
+          </div>{% endif %}{% endwith %}
           <!-- Attendance roster (card grid) -->
           <div class="att-table-wrap">
             <div class="stu-grid" data-class="{{ cls.id }}">
@@ -1158,6 +1167,7 @@
                     </div>
                     {% if e.student.is_free_study %}<div class="pay-after-badge" style="background:linear-gradient(90deg,#bbf7d0,#86efac);border-color:#22c55e;color:#14532d;" title="นักเรียนเรียนฟรี · ไม่นำไปคิดรายได้">🎁 เรียนฟรี</div>{% endif %}
                     {% if e.pay_after_class %}<div class="pay-after-badge" title="คอร์สแบบจ่ายหลังเรียน · เรียนเกินได้ {{ e.pay_after_sessions }} ครั้งก่อนครบคอร์ส">💸 จ่ายหลังเรียน</div>{% endif %}
+                    {% with mv=moved_map|get_item:e.id %}{% if mv %}<div class="move-tag" title="ย้ายรอบ">🔀 ย้ายไปเรียน {{ mv.moved_to_class.name }}{% if mv.attendance_date != selected_date %} ({{ mv.attendance_date|date:"D d/m" }}){% endif %}{% if mv.attendance_date == selected_date %} <button type="button" onclick="return undoMove({{ e.id }})" title="ยกเลิกการย้ายรอบ">✕</button>{% endif %}</div>{% endif %}{% endwith %}
                     {% if a.extra_reason %}<div class="extra-tag" title="{{ a.extra_reason }}">➕ หักเพิ่ม: {{ a.extra_reason }}</div>{% endif %}
                     <div class="stu-full" title="{{ e.student.full_name|default:'-' }}">{{ e.student.full_name|default:"-" }}</div>
 
@@ -1190,6 +1200,7 @@
                       <button type="button" class="stu-more-btn" title="เมนูเพิ่มเติม"
                               onclick="return toggleCardMenu(this);">⋯</button>
                       <div class="student-actions">
+                        <button type="button" class="student-mini-btn" onclick="return openMoveModal({{ e.id }}, '{{ e.student.nickname|default:e.student.full_name|escapejs }}', {{ cls.id }});" title="ย้ายรอบ: วันนี้น้องไปเรียนห้องอื่น">🔀</button>
                         <a class="student-mini-btn" href="/remaining-attendance/?student_id={{ e.student_id }}&enrollment_id={{ e.id }}" title="ประวัติ / ครั้งคงเหลือ (Remaining Attendance)">🕘</a>
                         <a class="student-mini-btn" href="/adminlublub/core/student/{{ e.student_id }}/change/" title="เปิด Student Profile">👤</a>
                         <a class="student-mini-btn" href="/adminlublub/core/enrollment/{{ e.id }}/change/" title="เปิด Enrollment">📑</a>
@@ -1223,6 +1234,24 @@
   <!-- ASIDE REMOVED: two-day summary is now included in the weekly bar section above -->
 
 </div><!-- /dash-body -->
+
+<div class="nr-modal-bg" id="mvBg" onclick="if(event.target===this)closeMoveModal()">
+  <div class="nr-modal">
+    <div class="nr-modal-title">🔀 ย้ายรอบ</div>
+    <div class="nr-modal-body">
+      วันที่ <b>{{ selected_date|date:"d/m/Y" }}</b> น้อง<b id="mvName">-</b> มาเรียนห้องไหนแทน?
+      <select id="mvClass" style="width:100%;margin-top:10px;padding:10px;border-radius:10px;border:1px solid #cbd5e1;font-family:inherit;font-weight:800;font-size:15px;">
+        <option value="">— เลือกห้อง —</option>
+        {% for ts, grp in classes_by_time_slot.items %}{% if grp.classes %}<optgroup label="{{ grp.label }}">{% for c in grp.classes %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}
+      </select>
+      <div class="nr-modal-note">บันทึกเป็น "มาเรียน" หักจากคอร์สเดิมของน้อง 1 ครั้ง · ห้องเดิมไม่ต้องเช็คชื่อน้องในสัปดาห์นี้ · หน้าคะแนนเทสประจำสัปดาห์จะแสดงน้องในห้องที่ย้ายไป</div>
+    </div>
+    <div class="nr-modal-actions">
+      <button type="button" class="nr-btn soft" onclick="closeMoveModal()">ยกเลิก</button>
+      <button type="button" class="nr-btn" style="background:#0284c7;color:#fff;" id="mvConfirm" onclick="confirmMove()">บันทึกย้ายรอบ</button>
+    </div>
+  </div>
+</div>
 
 <div class="nr-modal-bg" id="nrModalBg">
   <div class="nr-modal">
@@ -1417,6 +1446,35 @@
   /* ================================================
      ไม่ต่อคอร์ส (page-native confirm popup, not window.confirm)
   ================================================ */
+  let mvEnrollmentId = null;
+  function openMoveModal(eid, name, ownCls){
+    mvEnrollmentId = eid;
+    document.getElementById("mvName").textContent = name;
+    const sel = document.getElementById("mvClass");
+    [...sel.options].forEach(o => { o.hidden = o.value === String(ownCls); });
+    sel.value = "";
+    document.getElementById("mvBg").classList.add("show");
+    return false;
+  }
+  function closeMoveModal(){ document.getElementById("mvBg").classList.remove("show"); mvEnrollmentId = null; }
+  async function postMove(body){
+    const res = await fetch("/attendance/move-submit/", {method:"POST",
+      headers:{"Content-Type":"application/json","X-CSRFToken":csrftoken,"X-Requested-With":"XMLHttpRequest"},
+      body: JSON.stringify(Object.assign({date:"{{ selected_date|date:'Y-m-d' }}"}, body))});
+    const data = await res.json().catch(() => ({ok:false, error:"บันทึกไม่สำเร็จ"}));
+    if(!data.ok){ alert(data.error || "บันทึกไม่สำเร็จ"); return false; }
+    location.reload(); return true;
+  }
+  async function confirmMove(){
+    const cid = document.getElementById("mvClass").value;
+    if(!cid){ alert("เลือกห้องที่น้องมาเรียนแทนก่อน"); return; }
+    const btn = document.getElementById("mvConfirm"); btn.disabled = true;
+    if(!await postMove({enrollment_id: mvEnrollmentId, to_class_id: cid})) btn.disabled = false;
+  }
+  function undoMove(eid){
+    if(confirm("ยกเลิกการย้ายรอบของวันนี้? (ลบการเช็คชื่อครั้งนี้และคืนครั้งเรียน)")) postMove({enrollment_id: eid, undo: true});
+    return false;
+  }
   let nrPendingEnrollmentId = null;
   function openNotRenewModal(enrollmentId, studentName){
     nrPendingEnrollmentId = enrollmentId;

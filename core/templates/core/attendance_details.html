@@ -126,7 +126,7 @@
                         <td class="cell col-session {% if n > row.total_sessions %}cell-disabled{% endif %}">
                           {% if rec %}
                             <span class="{% if n > row.total_sessions %}over-limit{% endif %}">
-                              {{ rec|get_item:"date"|date:"Y-m-d" }}{% if rec|get_item:"extra_reason" %} <span title="หักเพิ่ม: {{ rec|get_item:"extra_reason" }}" style="color:#c026d3;font-weight:900;">➕</span>{% endif %}
+                              {{ rec|get_item:"date"|date:"Y-m-d" }}{% if rec|get_item:"moved_to" %} <span title="ย้ายรอบไปเรียนห้อง {{ rec|get_item:"moved_to" }}" style="color:#0369a1;font-weight:900;">🔀</span>{% endif %}{% if rec|get_item:"extra_reason" %} <span title="หักเพิ่ม: {{ rec|get_item:"extra_reason" }}" style="color:#c026d3;font-weight:900;">➕</span>{% endif %}
                             </span>
 
                             {% if rec|get_item:"status" == "present" %}

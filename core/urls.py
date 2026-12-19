@@ -52,6 +52,7 @@ urlpatterns = [
 
     # Attendance
     path("attendance/submit/", views.attendance_submit, name="attendance_submit"),
+    path("attendance/move-submit/", views.attendance_move_submit, name="attendance_move_submit"),
     path("attendance/extra-submit/", views.attendance_extra_submit, name="attendance_extra_submit"),
     path("enrollment/mark-not-renewing/", views.enrollment_mark_not_renewing, name="enrollment_mark_not_renewing"),
     path("enrollment/return/", views.enrollment_return, name="enrollment_return"),

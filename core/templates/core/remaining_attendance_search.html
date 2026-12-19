@@ -176,7 +176,7 @@
           <div class="ed-list">
             {% for w in edit_weeks %}
               <div class="ed-row" data-date="{{ w.date|date:'Y-m-d' }}">
-                <span><b>{{ w.label }}</b><span class="ed-pill {{ w.status }}">{{ w.status_label }}</span>{% if w.extra_reason %}<span style="display:inline-block;margin-left:5px;background:#f5d0fe;color:#86198f;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;">➕ หักเพิ่ม: {{ w.extra_reason }}</span>{% endif %}</span>
+                <span><b>{{ w.label }}</b><span class="ed-pill {{ w.status }}">{{ w.status_label }}</span>{% if w.moved_to %}<span style="display:inline-block;margin-left:5px;background:#e0f2fe;color:#075985;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;">🔀 ย้ายรอบไปห้อง {{ w.moved_to }}</span>{% endif %}{% if w.extra_reason %}<span style="display:inline-block;margin-left:5px;background:#f5d0fe;color:#86198f;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:800;">➕ หักเพิ่ม: {{ w.extra_reason }}</span>{% endif %}</span>
                 <span class="ed-btns">
                   <button type="button" data-st="present" {% if w.status == "present" %}class="on"{% endif %}>มา</button>
                   <button type="button" data-st="excused" {% if w.status == "excused" %}class="on"{% endif %}>ลา</button>

@@ -14975,6 +14975,95 @@ def admin_tool_admission_search(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"ok": True, "rows": [_admission_row_brief(a) for a in qs]})
 
 
+VOICE_DEFAULT_SESSIONS = 10
+VOICE_DEFAULT_AMOUNT = 3890
+_HOURS_WORDS = ("เช็คชั่วโมงเรียน", "เช็คชั่วโมง", "เช็กชั่วโมง", "เช็คชม.", "เช็คชม", "ชั่วโมงคงเหลือ", "ชั่วโมงเหลือ", "เช็คครั้งเรียน", "ครั้งเรียนคงเหลือ")
+
+
+def _voice_hours_query(text: str):
+    """"เช็คชั่วโมง ปิ๊ง" -> "ปิ๊ง" (None when it is not an hours check)."""
+    c = re.sub(r"\s+", "", text or "")
+    for w in _HOURS_WORDS:
+        if w in c:
+            return c.replace(w, " ").replace("ของ", " ")
+    return None
+
+
+def _voice_hours_draft(text: str) -> dict:
+    from .voice_receipt import find_candidates, parse_command
+    parsed = parse_command(text)
+    matches, warnings = find_candidates(parsed, list(_active_enrollments_for_payment()), [])
+    students: dict[int, dict] = {}
+    for e in matches:
+        s = students.setdefault(e.student_id, {
+            "student_id": e.student_id, "nickname": e.student.nickname or "", "full_name": e.student.full_name or "",
+            "grade": e.student.grade_level or "", "classes": [], "remaining": 0.0,
+            "url": f"{reverse('core:remaining_attendance_search')}?student_id={e.student_id}",
+        })
+        s["classes"].append(e.tutoring_class.name)
+        s["remaining"] += _sessions_num(e.remaining_sessions)
+    rows = list(students.values())[:20]
+    if len(rows) > 1:
+        warnings.append(f"พบชื่อนี้ {len(rows)} คน — เลือกคนที่ต้องการ")
+    return {"ok": True, "mode": "hours", "students": rows, "warnings": [w for w in warnings if "แสดงทุกคน" not in w]}
+
+
+_SUBJECT_ALIASES = {
+    "วิทย์": "วิทยาศาสตร์", "วิทยา": "วิทยาศาสตร์", "คณิต": "คณิตศาสตร์", "เลข": "คณิตศาสตร์",
+    "อิ้ง": "อังกฤษ", "อิง": "อังกฤษ", "eng": "อังกฤษ", "ไทย": "ไทย", "สังคม": "สังคม",
+}
+
+
+def _voice_sheet_lookup(text: str, has_student: bool):
+    """A sheet code ("SC4-01") or subject + grade ("วิทย์ ป.4"): where the
+    sheets sit, how many are left and how many are being printed. None when
+    the command is not about sheets."""
+    from .voice_receipt import normalize_numbers, parse_command
+    raw = re.sub(r"\s+", "", text or "")
+    explicit = raw.startswith(("ชีท", "เช็คชีท", "หาชีท", "รหัสชีท", "รหัส"))
+    q = re.sub(r"^(เช็คชีท|หาชีท|รหัสชีท|ชีทรหัส|ชีท|รหัส)", "", raw).strip()
+    if not q:
+        return None
+    base = Sheet.objects.select_related("subject", "inventory")
+    found = list(base.filter(code__iexact=q))
+    if not found and re.fullmatch(r"[A-Za-z0-9._\-/]{2,}", q):
+        found = list(base.filter(code__icontains=q, is_active=True).order_by("code")[:30])
+    if not found:
+        if has_student and not explicit:
+            return None
+        low = orig = normalize_numbers(q).lower()
+        for alias, full in _SUBJECT_ALIASES.items():
+            if alias in low and full not in low:
+                low = low.replace(alias, full, 1)
+        rests = {re.sub(r"(ป|ม|ประถม|มัธยม)\.?([1-6])", "", x) for x in (orig, low)}
+        subjects = [s for s in Subject.objects.all()
+                    if (n := re.sub(r"\s+", "", s.name).lower()) and any(n in r or (len(r) >= 3 and r in n) for r in rests)]
+        grade = parse_command(q)["grade"]
+        if not subjects and not grade:
+            return None if not explicit else {"ok": True, "mode": "sheets", "query": q, "sheets": [],
+                                               "warnings": [f"ไม่พบชีทรหัส “{q}”"]}
+        if not subjects and not explicit:
+            return None
+        qs = base.filter(is_active=True).exclude(inventory__is_finished=True)
+        if subjects:
+            qs = qs.filter(subject__in=subjects)
+        if grade:
+            qs = qs.filter(grade_level=("p" if grade.startswith("ป") else "m") + grade[-1])
+        found = list(qs.order_by("code")[:60])
+    printing = _pending_print_qty_by_sheet()
+    rows = []
+    for s in found:
+        inv = getattr(s, "inventory", None)
+        rows.append({
+            "code": s.code, "title": s.title, "subject": s.subject.name if s.subject_id else "",
+            "grade": s.get_grade_level_display(), "active": s.is_active and not (inv and inv.is_finished),
+            "quantity": inv.quantity if inv else 0, "location": (inv.storage_location if inv else "") or "",
+            "printing": printing.get(s.id, 0),
+        })
+    return {"ok": True, "mode": "sheets", "query": q, "sheets": rows,
+            "warnings": [] if rows else ["ไม่พบชีทที่เปิดใช้งานตามที่ค้นหา"]}
+
+
 @require_POST
 @login_required
 def course_payment_voice_parse(request: HttpRequest) -> JsonResponse:
@@ -14989,12 +15078,18 @@ def course_payment_voice_parse(request: HttpRequest) -> JsonResponse:
     if not text:
         return JsonResponse({"ok": False, "error": "ยังไม่มีคำสั่ง"}, status=400)
     from .voice_receipt import is_reschedule, parse_thai_date
+    hours_text = _voice_hours_query(text)
+    if hours_text is not None:
+        return JsonResponse(_voice_hours_draft(hours_text))
     if is_reschedule(text):
         return JsonResponse(_voice_reschedule_draft(text))
     parsed = parse_command(text)
     enrollments = list(_active_enrollments_for_payment())
     rooms = list(ScheduleRoom.objects.filter(is_active=True))
     matches, warnings = find_candidates(parsed, enrollments, rooms)
+    sheets = _voice_sheet_lookup(text, has_student=bool(matches))
+    if sheets is not None:
+        return JsonResponse(sheets)
 
     room_by_class: dict[int, list[str]] = {}
     for r in rooms:
@@ -15019,6 +15114,10 @@ def course_payment_voice_parse(request: HttpRequest) -> JsonResponse:
         })
     if parsed["action"] == "new":
         warnings.append("คำสั่งนี้เหมือนเป็นการสมัครใหม่ — หน้านี้ทำได้เฉพาะต่อคอร์สให้นักเรียนที่มีคอร์สอยู่แล้ว (สมัครใหม่ให้ใช้หน้าสร้างใบเสร็จปกติ)")
+    if parsed["sessions"] is None and parsed["amount"] is None and parsed["action"] == "renew":
+        # just a nickname = the standard renewal
+        parsed["sessions"], parsed["amount"] = VOICE_DEFAULT_SESSIONS, str(VOICE_DEFAULT_AMOUNT)
+        warnings.append(f"ใส่แค่ชื่อ → ใช้ค่าเริ่มต้น ต่อคอร์ส {VOICE_DEFAULT_SESSIONS} ครั้ง {VOICE_DEFAULT_AMOUNT:,} บาท (แก้ในดราฟได้)")
     if parsed["sessions"] is None:
         warnings.append("ไม่ได้ยินจำนวนครั้ง — ใส่เองในดราฟได้")
     if parsed["amount"] is None:

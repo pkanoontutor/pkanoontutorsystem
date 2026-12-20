@@ -134,6 +134,9 @@
     .exist-tag{display:inline-block;font-size:11px;font-weight:700;color:#b45309;background:#fffbeb;border:1px solid #fde68a;border-radius:999px;padding:1px 8px;margin-left:6px;}
     .pay-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap;}
     .chk{width:17px;height:17px;}
+    .stale-box{background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:10px 14px;margin:10px 0;font-size:14px;color:#991b1b;}
+    .stale-box label{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:3px 0;color:#1f2937;font-weight:600;}
+    .stale-box small{font-weight:500;color:#64748b;}
   </style>
 </head>
 <body>
@@ -145,7 +148,7 @@
       <a class="btn soft {% if version == 'parent' %}on{% endif %}" href="/teaching-schedule/image/{{ schedule.id }}/">👨‍👩‍👧 ผู้ปกครอง</a>
       <a class="btn soft {% if version == 'tutor' %}on{% endif %}" href="/teaching-schedule/image/{{ schedule.id }}/?v=tutor">👩‍🏫 ติวเตอร์</a>
       <button class="btn soft" type="button" id="bwBtn" onclick="var c=document.getElementById('schedCard');c.classList.toggle('bw');fitBwTutors();this.classList.toggle('on',c.classList.contains('bw'));">🖨️ ขาวดำสำหรับปรินท์</button>
-      {% if payroll_rows %}<button class="btn amber" type="button" onclick="openPay()">💸 ส่งค่าติวเตอร์</button>{% endif %}
+      {% if payroll_rows or payroll_stale %}<button class="btn amber" type="button" onclick="openPay()">💸 {% if payroll_mismatch %}ส่งค่าติวเตอร์ใหม่{% else %}ส่งค่าติวเตอร์{% endif %}</button>{% endif %}
       <button class="btn" type="button" onclick="openOnlinePay()" style="background:#7c3aed;">💻 ส่งค่าติวเตอร์ตารางออนไลน์</button>
       <button class="btn green" type="button" onclick="copyImage()">Copy Image</button>
       <button class="btn" type="button" onclick="downloadImage()">Download PNG</button>
@@ -167,6 +170,12 @@
     {% endif %}
     {% if payroll_sent %}
       <div class="ok-banner">✅ ส่งข้อมูลเข้าระบบค่าติวเตอร์แล้ว {{ payroll_sent }} คน (ดูได้ที่หน้ารายรับรายจ่าย)</div>
+    {% endif %}
+    {% if payroll_removed %}
+      <div class="ok-banner">🗑️ ลบรายการเดิมของคนที่ไม่อยู่ในตารางแล้ว {{ payroll_removed }} คน</div>
+    {% endif %}
+    {% if payroll_mismatch %}
+      <div class="warn-banner">🔄 ตารางนี้ไม่ตรงกับค่าติวเตอร์ที่ส่งไว้ — กด "ส่งค่าติวเตอร์ใหม่" เพื่อเอาตารางล่าสุดไปแทนของเดิม</div>
     {% endif %}
     {% if has_conflict %}
       <div class="warn-banner">⚠ มีติวเตอร์ถูกจัดสอนชนกันในช่วงเวลาเดียวกัน (ช่องที่ขอบแดง) — โปรดตรวจสอบก่อนส่ง</div>
@@ -222,12 +231,23 @@
   </div>
 
   <!-- Payroll approve modal -->
-  {% if payroll_rows %}
+  {% if payroll_rows or payroll_stale %}
   <div class="pay-bg" id="payBg">
     <form class="pay-modal" method="post" action="/teaching-schedule/image/{{ schedule.id }}/send-payroll/">
       {% csrf_token %}
       <h3>💸 ส่งค่าติวเตอร์เข้าระบบรายจ่าย — {{ thai_date }}</h3>
-      <p class="sub">เลือกติวเตอร์ที่ต้องการ approve แล้วกดส่ง ระบบจะบันทึกชม.สอน + ค่าชม.แหว่ง ลง Tutor Payroll ของวันนี้ (รายการที่มีอยู่แล้วจะถูกอัปเดตชม.สอนและค่าแหว่งทับ)</p>
+      <p class="sub">เลือกติวเตอร์ที่ต้องการ approve แล้วกดส่ง ระบบจะบันทึกชม.สอน + ค่าชม.แหว่ง ลง Tutor Payroll ของวันนี้ · ส่งซ้ำได้: คนที่ติ๊กจะถูก<b>แทนที่ด้วยข้อมูลล่าสุด</b> ไม่บวกเพิ่ม · คนที่ไม่ติ๊ก รายการเดิมจะคงไว้</p>
+      {% if payroll_stale %}
+      <div class="stale-box">
+        <b>🗑️ เคยส่งค่าสอนของวันนี้ไว้ แต่ไม่อยู่ในตารางล่าสุดแล้ว</b>
+        <div class="sub" style="margin:2px 0 6px;">รายการที่ติ๊กจะถูกลบออกจากระบบค่าติวเตอร์ตอนกดส่ง</div>
+        {% for x in payroll_stale %}
+          <label><input type="checkbox" class="chk" name="remove_ids" value="{{ x.entry.id }}" {% if x.sure %}checked{% endif %}>
+            {{ x.entry.tutor.name }} · {{ x.entry.teaching_hours|floatformat:"-2" }} ชม. · {{ x.amount|floatformat:0|intcomma }}฿
+            {% if not x.sure %}<small>(ไม่แน่ใจว่าส่งจากตารางหรือกรอกเอง — ติ๊กถ้าต้องการลบ)</small>{% endif %}</label>
+        {% endfor %}
+      </div>
+      {% endif %}
       <div style="overflow-x:auto;">
       <table class="pay">
         <thead>
@@ -251,7 +271,7 @@
               <td><input type="checkbox" class="chk payrow" name="tutor_ids" value="{{ r.tutor.id }}" checked></td>
               <td>
                 <span style="font-weight:700;color:{{ r.tutor.color }};">{{ r.tutor.name }}</span>
-                {% if r.has_existing %}<span class="exist-tag">มีรายการแล้ว {{ r.existing_total|floatformat:0|intcomma }}฿</span>{% endif %}
+                {% if r.has_existing %}<span class="exist-tag">ส่งแล้ว {{ r.existing_total|floatformat:0|intcomma }}฿{% if r.hours_changed %} · เดิม {{ r.existing_hours|floatformat:"-2" }} ชม. → {{ r.taught_hours }} ชม.{% endif %}</span>{% endif %}
               </td>
               <td class="num">{{ r.taught_hours }}</td>
               <td class="num">{{ r.gap_hours }}</td>
@@ -313,6 +333,17 @@
       </div>
       {% if online_week %}
         <input type="hidden" name="online_id" value="{{ online_week.id }}">
+      {% if online_stale %}
+      <div class="stale-box">
+        <b>🗑️ เคยส่งค่าสอนออนไลน์ของวันนี้ไว้ แต่ไม่อยู่ในตารางล่าสุดแล้ว</b>
+        <div class="sub" style="margin:2px 0 6px;">รายการที่ติ๊กจะถูกลบออกจากระบบค่าติวเตอร์ตอนกดส่ง</div>
+        {% for x in online_stale %}
+          <label><input type="checkbox" class="chk" name="remove_ids" value="{{ x.entry.id }}" {% if x.sure %}checked{% endif %}>
+            {{ x.entry.tutor.name }} · {{ x.entry.online_teaching_hours|floatformat:"-2" }} ชม. · {{ x.amount|floatformat:0|intcomma }}฿
+            {% if not x.sure %}<small>(ไม่แน่ใจว่าส่งจากตารางหรือกรอกเอง — ติ๊กถ้าต้องการลบ)</small>{% endif %}</label>
+        {% endfor %}
+      </div>
+      {% endif %}
         <table class="pay">
           <thead><tr><th><input type="checkbox" class="chk" checked onclick="document.querySelectorAll('.onrow').forEach(function(x){x.checked=this.checked;}, this)"></th><th>ติวเตอร์</th><th>คาบที่สอน</th><th class="num">ชม.</th><th class="num">เรท/ชม.<br><small style="font-weight:600;opacity:.7;">(แก้ไขได้)</small></th><th class="num">ยอด</th><th class="num">หัก 3%</th></tr></thead>
           <tbody>
@@ -336,7 +367,7 @@
       {% endif %}
       <div class="pay-actions">
         <button class="btn soft" type="button" onclick="closeOnlinePay()">ยกเลิก</button>
-        {% if online_rows %}<button class="btn green" type="submit">ส่งเข้าระบบรายรับรายจ่าย</button>{% endif %}
+        {% if online_rows or online_stale %}<button class="btn green" type="submit">ส่งเข้าระบบรายรับรายจ่าย</button>{% endif %}
       </div>
     </form>
   </div>

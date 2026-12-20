@@ -10,6 +10,7 @@ from . import payroll
 from . import refunds
 from . import print_supplies
 from . import sheet_edit
+from . import schedule_auto
 from . import seat_bookings
 
 app_name = "core"
@@ -266,6 +267,7 @@ urlpatterns = [
     path("teaching-schedule/", views.teaching_schedule_list, name="teaching_schedule_list"),
     path("tutor-schedule/", views.tutor_schedule_view, name="tutor_schedule_view"),
     path("teaching-schedule/edit/", views.teaching_schedule_editor, name="teaching_schedule_editor"),
+    path("teaching-schedule/auto-fill/", schedule_auto.schedule_auto_fill, name="schedule_auto_fill"),
     path("teaching-schedule/image/<int:pk>/", views.teaching_schedule_image, name="teaching_schedule_image"),
     path("teaching-schedule/exam-dates/", views.teaching_schedule_exam_dates, name="teaching_schedule_exam_dates"),
     path("teaching-schedule/rooms/", views.teaching_schedule_rooms, name="teaching_schedule_rooms"),

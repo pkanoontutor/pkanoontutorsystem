@@ -12107,6 +12107,12 @@ def teaching_schedule_editor(request: HttpRequest) -> HttpResponse:
     day_label = "อาทิตย์" if is_sunday else "เสาร์"
     color_map = _schedule_tutor_color_map(tutors)
 
+    from .schedule_auto import availability_defaults, habit_map, recent_same_weekday
+    auto_bases = recent_same_weekday(d)
+    free_map, free_source = availability_defaults(d, auto_bases)
+    if free_source not in ("saved", "regulars"):
+        free_source = _thai_schedule_date(date.fromisoformat(free_source))
+
     return render(request, "core/teaching_schedule_editor.html", {
         "schedule": schedule,
         "thai_date": _thai_schedule_date(d),
@@ -12125,6 +12131,11 @@ def teaching_schedule_editor(request: HttpRequest) -> HttpResponse:
         ),
         "rooms_json": json.dumps(rooms_payload, ensure_ascii=False),
         "existing_json": json.dumps(existing_map, ensure_ascii=False),
+        "habits_json": json.dumps(habit_map(d)),
+        "free_json": json.dumps(free_map),
+        "free_source": free_source,
+        "auto_bases": [{"id": b.id, "label": _thai_schedule_date(b.date)} for b in auto_bases],
+        "teach_slots": [{"index": i, "label": s["label"]} for i, s in enumerate(TEACHING_SCHEDULE_SLOTS) if not s["is_break"]],
     })
 
 
@@ -12170,6 +12181,7 @@ def _schedule_progress_map(schedule) -> dict:
     return progress
 
 
+@xframe_options_sameorigin
 def teaching_schedule_image(request: HttpRequest, pk: int) -> HttpResponse:
     from .models import DailySchedule, ScheduleRoom, ScheduleExamCountdown
     from .models import TeachingTutor
@@ -12203,6 +12215,11 @@ def teaching_schedule_image(request: HttpRequest, pk: int) -> HttpResponse:
     footer_note = countdowns[0]["note"] if (countdowns and countdowns[0]["note"]) else ""
 
     payroll_rows = _schedule_tutor_day_summary(schedule)
+    payroll_stale = _stale_onsite_entries(schedule, payroll_rows)
+    payroll_sent_before = any(r["has_existing"] for r in payroll_rows) or any(x["sure"] for x in payroll_stale)
+    payroll_mismatch = payroll_sent_before and (
+        any(r["hours_changed"] or not r["has_existing"] for r in payroll_rows) or any(x["sure"] for x in payroll_stale)
+    )
     try:
         payroll_sent = int(request.GET.get("payroll_sent") or 0)
     except ValueError:
@@ -12223,8 +12240,13 @@ def teaching_schedule_image(request: HttpRequest, pk: int) -> HttpResponse:
             r["rate"] = (e.online_hourly_rate_override if (e is not None and e.online_teaching_hours
                          and e.online_hourly_rate_override is not None) else r["default_rate"])
             r["amount"] = r["hours"] * r["rate"]
+    online_stale = _stale_online_entries(schedule, online_rows) if online_week else []
 
     return render(request, "core/teaching_schedule_image.html", {
+        "payroll_stale": payroll_stale,
+        "payroll_mismatch": payroll_mismatch,
+        "payroll_removed": request.GET.get("removed") if (request.GET.get("removed") or "0") != "0" else "",
+        "online_stale": online_stale,
         "schedule": schedule,
         "version": version,
         "is_sunday": (schedule.date.weekday() == 6),
@@ -12375,6 +12397,82 @@ def _schedule_gap_fee(taught_hours: int, gap_hours: int) -> int:
     return 100 * (gap_hours - 1)
 
 
+_GAP_NOTE_MARK = "(จากตารางสอน)"
+_ONLINE_NOTE_MARK = "ออนไลน์สัปดาห์ "
+
+
+def _drop_note_lines(note: str, test) -> str:
+    return "\n".join(x for x in (note or "").splitlines() if not test(x)).strip()
+
+
+def _is_gap_note(line: str) -> bool:
+    return line.startswith("ชม.แหว่ง ") and line.endswith(_GAP_NOTE_MARK)
+
+
+def _is_online_note(line: str) -> bool:
+    return line.startswith(_ONLINE_NOTE_MARK)
+
+
+def _payroll_ids_of(teaching_tutors) -> set:
+    """Payroll tutor ids for these teaching tutors (linked, else same name)."""
+    from .models import Tutor
+    ids = {t.payroll_tutor_id for t in teaching_tutors if t.payroll_tutor_id}
+    names = [t.name.strip() for t in teaching_tutors if not t.payroll_tutor_id]
+    return ids | set(Tutor.objects.filter(name__in=names).values_list("id", flat=True))
+
+
+def _stale_onsite_entries(schedule, summary_rows) -> list:
+    """Onsite pay already recorded on this day for tutors who are no longer on
+    the timetable. sure = known to have come from the timetable page; anything
+    else may have been typed by hand, so it is never removed by default."""
+    from .models import TutorPayrollEntry
+    current = _payroll_ids_of([r["tutor"] for r in summary_rows])
+    return [
+        {"entry": e, "sure": bool(e.schedule_sent_at or _GAP_NOTE_MARK in (e.note or "")),
+         "amount": e.teaching_fee + e.travel_fee + e.idle_fee}
+        for e in TutorPayrollEntry.objects.filter(work_date=schedule.date, teaching_hours__gt=0)
+        .exclude(tutor_id__in=current).select_related("tutor").order_by("tutor__name")
+    ]
+
+
+def _stale_online_entries(schedule, online_rows) -> list:
+    """Same idea for the online part of the day's entries."""
+    from .models import TutorPayrollEntry
+    current = _payroll_ids_of([r["tutor"] for r in online_rows])
+    return [
+        {"entry": e, "sure": bool(e.online_sent_at or _ONLINE_NOTE_MARK in (e.note or "")),
+         "amount": e.online_teaching_fee}
+        for e in TutorPayrollEntry.objects.filter(work_date=schedule.date, online_teaching_hours__gt=0)
+        .exclude(tutor_id__in=current).select_related("tutor").order_by("tutor__name")
+    ]
+
+
+def _remove_stale_pay(stale, picked_ids, part: str) -> int:
+    """Take the ticked entries' onsite or online part away. The row itself is
+    deleted only when nothing else on it is being paid."""
+    picked, n = set(picked_ids), 0
+    for x in stale:
+        e = x["entry"]
+        if str(e.id) not in picked:
+            continue
+        if part == "onsite":
+            e.teaching_hours = Decimal("0")
+            e.idle_fee = Decimal("0")
+            e.hourly_rate_override = e.travel_fee_override = e.schedule_sent_at = None
+            e.special_rate_325 = e.special_rate_350 = False
+            e.note = _drop_note_lines(e.note, _is_gap_note)
+        else:
+            e.online_teaching_hours = Decimal("0")
+            e.online_hourly_rate_override = e.online_sent_at = None
+            e.note = _drop_note_lines(e.note, _is_online_note)
+        if e.teaching_hours or e.online_teaching_hours or e.idle_fee:
+            e.save()
+        else:
+            e.delete()
+        n += 1
+    return n
+
+
 def _schedule_tutor_day_summary(schedule) -> list:
     """Per-tutor teaching-hour / gap-hour summary for one day's schedule."""
     from .models import TutorPayrollEntry
@@ -12437,8 +12535,11 @@ def _schedule_tutor_day_summary(schedule) -> list:
             default_travel_fee = TutorPayrollEntry.calculate_travel_fee(Decimal(taught))
         # A previously-saved override wins over the default preview, same as
         # special_rate_325 above -- reopening the popup shows what was sent.
-        rate_override = entry.hourly_rate_override if entry is not None else None
-        travel_override = entry.travel_fee_override if entry is not None else None
+        # ...unless the hours changed since: the old rate and travel fee were
+        # for a different day length, so a resend starts from the defaults.
+        hours_changed = entry is not None and entry.teaching_hours != taught
+        rate_override = entry.hourly_rate_override if entry is not None and not hours_changed else None
+        travel_override = entry.travel_fee_override if entry is not None and not hours_changed else None
         rate = rate_override if rate_override is not None else default_rate
         travel_fee = travel_override if travel_override is not None else default_travel_fee
         # Online hours aren't derivable from the onsite schedule grid, so they
@@ -12469,23 +12570,30 @@ def _schedule_tutor_day_summary(schedule) -> list:
             "taught_grades": ", ".join(taught_grades),
             "teaching_fee": rate * taught,
             "has_existing": bool(entry),
+            "hours_changed": hours_changed,
+            "existing_hours": (entry.teaching_hours if entry else None),
             "existing_total": (entry.total_amount if entry else None),
         })
     return rows
 
 
 @require_POST
+@login_required
 def teaching_schedule_send_payroll(request: HttpRequest, pk: int) -> HttpResponse:
-    """Write approved tutors' hours + gap fee into the payroll system."""
+    """Write approved tutors' hours + gap fee into the payroll system. Sending
+    again replaces what was sent before, including taking away the pay of
+    tutors who have since been removed from the timetable (ticked in the popup)."""
     from .models import DailySchedule, TeachingTutor, Tutor, TutorPayrollEntry
     schedule = get_object_or_404(DailySchedule, pk=pk)
     approved_ids = [x for x in request.POST.getlist("tutor_ids") if x.strip()]
-    if not approved_ids:
+    remove_ids = request.POST.getlist("remove_ids")
+    if not approved_ids and not remove_ids:
         return redirect(f"/teaching-schedule/image/{schedule.id}/")
 
     summary = {row["tutor"].id: row for row in _schedule_tutor_day_summary(schedule)}
     sent = 0
     with transaction.atomic():
+        removed = _remove_stale_pay(_stale_onsite_entries(schedule, list(summary.values())), remove_ids, "onsite")
         for tid in approved_ids:
             try:
                 row = summary.get(int(tid))
@@ -12537,11 +12645,11 @@ def teaching_schedule_send_payroll(request: HttpRequest, pk: int) -> HttpRespons
                 entry.online_hourly_rate_override = Decimal(row["default_online_rate"])
 
             gap_note = f"ชม.แหว่ง {row['gap_hours']} ชม. (จากตารางสอน)" if row["gap_hours"] else ""
-            if gap_note and gap_note not in (entry.note or ""):
-                entry.note = f"{entry.note}\n{gap_note}".strip()
+            entry.note = f"{_drop_note_lines(entry.note, _is_gap_note)}\n{gap_note}".strip()
+            entry.schedule_sent_at = timezone.now()
             entry.save()
             sent += 1
-    return redirect(f"/teaching-schedule/image/{schedule.id}/?payroll_sent={sent}")
+    return redirect(f"/teaching-schedule/image/{schedule.id}/?payroll_sent={sent}&removed={removed}")
 
 
 def teaching_schedule_tutor_profiles(request: HttpRequest) -> HttpResponse:
@@ -14843,7 +14951,10 @@ def teaching_schedule_send_online_payroll(request: HttpRequest, pk: int) -> Http
     approved = set(request.POST.getlist("tutor_ids"))
     sent = 0
     with transaction.atomic():
-        for row in _online_payroll_by_tutor(online):
+        online_rows = _online_payroll_by_tutor(online)
+        removed = _remove_stale_pay(
+            _stale_online_entries(schedule, online_rows), request.POST.getlist("remove_ids"), "online")
+        for row in online_rows:
             tt = row["tutor"]
             if str(tt.id) not in approved:
                 continue
@@ -14865,8 +14976,8 @@ def teaching_schedule_send_online_payroll(request: HttpRequest, pk: int) -> Http
             line = "ออนไลน์สัปดาห์ %s: %d คาบ" % (_online_range_label(online), len(row["subjects"]))
             if row["test"]:
                 line += " · เฉลยเทส +%s ชม." % (int(row["test"]) if row["test"] == int(row["test"]) else row["test"])
-            if line not in (entry.note or ""):
-                entry.note = (entry.note + "\n" + line).strip() if entry.note else line
+            entry.note = f"{_drop_note_lines(entry.note, _is_online_note)}\n{line}".strip()
+            entry.online_sent_at = timezone.now()
             # no travel override here: travel is computed from onsite hours
             # (0 onsite hours -> 0 travel), and forcing 0 would wipe the
             # onsite travel fee when that day's schedule is sent afterwards.
@@ -14877,7 +14988,7 @@ def teaching_schedule_send_online_payroll(request: HttpRequest, pk: int) -> Http
         if sent:
             online.payroll_sent_at = timezone.now()
             online.save(update_fields=["payroll_sent_at"])
-    return redirect(f"/teaching-schedule/image/{schedule.id}/?online_sent={sent}")
+    return redirect(f"/teaching-schedule/image/{schedule.id}/?online_sent={sent}&removed={removed}")
 
 
 # --- copy a previous week (preview first) ---------------------------------

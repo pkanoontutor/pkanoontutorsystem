@@ -28,6 +28,23 @@
     padding:5px 4px;border:1px solid #d8dee9;border-radius:7px;background:#fff;}
   .ec select.tsel{font-weight:700;max-width:44%;}
   .ec .nolink{font-size:11px;color:#9ca3af;text-align:center;padding:6px 2px;font-style:italic;}
+  td.ec[data-mark=moved]{box-shadow:inset 0 0 0 2px #2563eb;}
+  td.ec[data-mark=sub]{box-shadow:inset 0 0 0 2px #f59e0b;}
+  td.ec[data-mark=empty]{box-shadow:inset 0 0 0 2px #dc2626;}
+  .sbtn:disabled{opacity:.4;cursor:default;}
+  .sbtn.violet{background:#7c3aed;color:#fff}
+  .auto-note{background:#f5f3ff;border:1px solid #ddd6fe;border-radius:12px;padding:10px 14px;font-size:13.5px;margin-bottom:10px;display:none;}
+  .auto-note.show{display:block;}
+  .auto-note ul{margin:6px 0 0;padding-left:18px;max-height:170px;overflow:auto;}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin:0 3px 0 8px;}
+  table.av{border-collapse:collapse;width:100%;font-size:13px;}
+  table.av th,table.av td{border-bottom:1px solid #f1f5f9;padding:5px 4px;text-align:center;white-space:nowrap;}
+  table.av th:first-child,table.av td:first-child{text-align:left;position:sticky;left:0;background:#fff;font-weight:700;}
+  table.av thead th{position:sticky;top:0;background:#fff;z-index:1;font-size:11px;color:#64748b;}
+  table.av input{width:19px;height:19px;cursor:pointer;}
+  table.av .lunch{border-left:3px solid #cdeafd;}
+  .mini{border:1px solid #cbd5e1;background:#f8fafc;border-radius:8px;padding:4px 7px;font-size:11.5px;cursor:pointer;font-family:inherit;}
+  .av-scroll{overflow:auto;max-height:52vh;border:1px solid #e2e8f0;border-radius:12px;padding:0 8px;}
   td.ec.conflict{outline:2px solid #dc2626;}
   td.ec.conflict::after{content:"⚠ ชน";display:block;color:#dc2626;font-size:10px;font-weight:700;margin-top:2px;text-align:center;}
 </style>
@@ -56,11 +73,16 @@
 
     <div class="sch-bar" style="margin-bottom:10px;">
       <button class="sbtn green" type="submit">💾 บันทึก + ดูรูป</button>
+      <button class="sbtn soft" type="button" id="undoBtn" title="Ctrl+Z" disabled>↶ ย้อนกลับ</button>
+      <button class="sbtn soft" type="button" id="redoBtn" title="Ctrl+Y" disabled>↷ ทำซ้ำ</button>
+      <button class="sbtn violet" type="button" id="autoOpen">✨ จัดตารางอัตโนมัติ…</button>
       {% if copy_choices %}
       <button class="sbtn amber" type="button" onclick="openCopy()">📋 ดึงข้อมูลจากสัปดาห์ก่อน…</button>
       {% endif %}
-      <span class="legend">เลือกวิชา + ติวเตอร์ในแต่ละช่อง (เลือกติวเตอร์แล้วช่องจะเปลี่ยนเป็นสีประจำตัวทันที) — คลาสตั้งจากหน้า "ผูกคลาสห้อง"</span>
+      <span class="legend">เลือกติวเตอร์แล้ววิชาที่สอนล่าสุดในคลาสนั้นจะขึ้นให้เอง (แก้ได้) — คลาสตั้งจากหน้า "ผูกคลาสห้อง"</span>
     </div>
+
+    <div class="auto-note" id="autoNote"></div>
 
     <table class="sch">
       <thead>
@@ -92,6 +114,43 @@
   </form>
 </div>
 
+<div class="copy-bg" id="autoBg">
+  <div class="copy-modal">
+    <div class="copy-head">
+      <strong>✨ จัดตารางอัตโนมัติ — {{ thai_date }}</strong>
+      <button type="button" class="sbtn soft" data-auto-close>✕</button>
+    </div>
+    <div class="legend">ติ๊กคาบที่ติวเตอร์แต่ละคนว่าง ระบบจะจัดให้เหมือนสัปดาห์ก่อน ถ้าคนเดิมไม่ว่างจะลองสลับคาบในห้องเดิมก่อน แล้วค่อยหาคนแทนที่เคยสอนวิชานั้น
+      <br>{% if free_source == "saved" %}เวลาว่างที่เห็นคือที่กรอกไว้ของวันนี้{% elif free_source == "regulars" %}ตั้งต้นให้คนที่สอน{{ day_label }}ช่วงที่ผ่านมาว่างทั้งวัน — แก้ให้ตรงก่อนกดจัด{% else %}⚠ ตั้งต้นจากเวลาว่างของ {{ free_source }} — แก้ให้ตรงกับสัปดาห์นี้ก่อนกดจัด{% endif %}</div>
+    <div class="av-scroll">
+      <table class="av">
+        <thead><tr><th>ติวเตอร์</th><th></th>{% for s in teach_slots %}<th {% if s.index == 5 %}class="lunch"{% endif %}>{{ s.label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for t in tutors %}
+          <tr data-tutor="{{ t.id }}">
+            <td>{{ t.name }}</td>
+            <td><button type="button" class="mini" data-set="all">ทั้งวัน</button> <button type="button" class="mini" data-set="am">เช้า</button> <button type="button" class="mini" data-set="pm">บ่าย</button> <button type="button" class="mini" data-set="">ไม่มา</button></td>
+            {% for s in teach_slots %}<td {% if s.index == 5 %}class="lunch"{% endif %}><input type="checkbox" value="{{ s.index }}" aria-label="{{ t.name }} {{ s.label }}"></td>{% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="copy-pick">
+      <label class="legend">ต้นแบบ:</label>
+      <select id="autoBase">
+        <option value="">สัปดาห์ล่าสุดที่เข้ากับเวลาว่างที่สุด</option>
+        {% for b in auto_bases %}<option value="{{ b.id }}">{{ b.label }}</option>{% endfor %}
+      </select>
+      <label class="legend" style="display:inline-flex;gap:6px;align-items:center;"><input type="checkbox" id="autoKeep" style="width:17px;height:17px;"> คงช่องที่กรอกไว้แล้ว เติมเฉพาะช่องว่าง</label>
+    </div>
+    <div class="warn" id="autoErr"></div>
+    <div class="copy-actions">
+      <button type="button" class="sbtn soft" data-auto-close>ยกเลิก</button>
+      <button type="button" class="sbtn violet" id="autoRun">✨ จัดตาราง</button>
+    </div>
+  </div>
+</div>
 {% if copied %}<div class="copy-toast" id="copyToast">✅ คัดลอกตารางมาวางแล้ว — ตรวจแล้วกดบันทึก</div>{% endif %}
 <div class="copy-bg" id="copyBg">
   <form class="copy-modal" method="post" action="/teaching-schedule/edit/?date={{ date|date:'Y-m-d' }}">
@@ -146,6 +205,10 @@
   window.SCH_TUTORS = {{ tutors_json|safe }};
   window.SCH_ROOMS = {{ rooms_json|safe }};
   window.SCH_EXISTING = {{ existing_json|safe }};
+  window.SCH_HABITS = {{ habits_json|safe }};
+  window.SCH_FREE = {{ free_json|safe }};
+  window.SCH_DATE = "{{ date|date:'Y-m-d' }}";
+  window.SCH_COPIED = {{ copied|yesno:"true,false" }};
 </script>
 
 {% verbatim %}
@@ -157,7 +220,7 @@
   var classById={}; classes.forEach(function(c){classById[c.id]=c;});
   var roomById={}; rooms.forEach(function(r){roomById[r.id]=r;});
   var tutorById={}; tutors.forEach(function(t){tutorById[t.id]=t;});
-  var cellControls=[];
+  var cellControls=[], habits=window.SCH_HABITS||{};
 
   function opt(val,label,sel){
     var o=document.createElement("option"); o.value=val; o.textContent=label;
@@ -222,16 +285,25 @@
     controls.appendChild(subj); controls.appendChild(tutor);
     td.appendChild(grade); td.appendChild(controls);
 
-    var ctrl={key:key,room:room,time:time,td:td,tutor:tutor};
+    // picked = the subject was chosen by hand here, so a tutor change keeps it
+    var ctrl={key:key,room:room,time:time,td:td,tutor:tutor,subj:subj,picked:false};
     cellControls.push(ctrl);
 
     subj.addEventListener("change",function(){
       var o=subj.options[subj.selectedIndex];
       var tid=o?o.getAttribute("data-tutor"):"";
       if(tid && !tutor.value){ tutor.value=tid; }
-      tintCell(td,tutor); recalcConflicts();
+      ctrl.picked=!!subj.value;
+      td.dataset.mark=""; tintCell(td,tutor); recalcConflicts(); commit();
     });
-    tutor.addEventListener("change",function(){ tintCell(td,tutor); recalcConflicts(); });
+    tutor.addEventListener("change",function(){
+      var usual=(habits[classId]||{})[tutor.value];
+      if(usual && !ctrl.picked){
+        subj.value=String(usual);
+        if(subj.selectedIndex<0) subj.value="";
+      }
+      td.dataset.mark=""; tintCell(td,tutor); recalcConflicts(); commit();
+    });
 
     tintCell(td,tutor);
   }
@@ -254,8 +326,132 @@
     document.getElementById("warnBox").classList.toggle("show",any);
   }
 
+  // ---- undo / redo: whole-grid snapshots, one step per change ----
+  var past=[], future=[], current=null;
+  var undoBtn=document.getElementById("undoBtn"), redoBtn=document.getElementById("redoBtn");
+  function snap(){
+    var s={};
+    cellControls.forEach(function(c){ s[c.key]=[c.subj.value,c.tutor.value,c.td.dataset.mark||""]; });
+    return JSON.stringify(s);
+  }
+  function show(json){
+    var s=JSON.parse(json);
+    cellControls.forEach(function(c){
+      var v=s[c.key]||["","",""];
+      c.subj.value=v[0]; if(c.subj.selectedIndex<0) c.subj.value="";
+      c.tutor.value=v[1]; if(c.tutor.selectedIndex<0) c.tutor.value="";
+      c.td.dataset.mark=v[2]; c.picked=false;
+      tintCell(c.td,c.tutor);
+    });
+    recalcConflicts();
+  }
+  function buttons(){ undoBtn.disabled=!past.length; redoBtn.disabled=!future.length; }
+  function commit(){
+    var now=snap(); if(now===current) return;
+    past.push(current); if(past.length>200) past.shift();
+    future=[]; current=now; buttons();
+  }
+  function step(from,to){
+    if(!from.length) return;
+    to.push(current); current=from.pop(); show(current); buttons();
+    document.getElementById("autoNote").classList.remove("show");
+  }
+  undoBtn.addEventListener("click",function(){ step(past,future); });
+  redoBtn.addEventListener("click",function(){ step(future,past); });
+  document.addEventListener("keydown",function(e){
+    if(!(e.ctrlKey||e.metaKey) || e.altKey || document.querySelector(".copy-bg.show")) return;
+    if(e.target.tagName==="INPUT") return;
+    if(e.code==="KeyZ"){ e.preventDefault(); e.shiftKey ? step(future,past) : step(past,future); }
+    else if(e.code==="KeyY"){ e.preventDefault(); step(future,past); }
+  });
+
   [].forEach.call(document.querySelectorAll("td.ec"),build);
-  recalcConflicts();
+  recalcConflicts(); current=snap();
+
+  // "Copy from an earlier week" reloads the page: carry the old grid across
+  // the reload so it can still be undone.
+  var KEY="schBeforeCopy:"+window.SCH_DATE;
+  try{
+    var before=sessionStorage.getItem(KEY); sessionStorage.removeItem(KEY);
+    if(before && window.SCH_COPIED && before!==current){ past.push(before); buttons(); }
+  }catch(e){}
+  var copyForm=document.querySelector("#copyBg form");
+  if(copyForm) copyForm.addEventListener("submit",function(){
+    try{ sessionStorage.setItem(KEY,snap()); }catch(e){}
+  });
+
+  // ---- auto-fill from who is free ----
+  var bg=document.getElementById("autoBg"), errBox=document.getElementById("autoErr");
+  function boxes(tr){ return [].slice.call(tr.querySelectorAll("input[type=checkbox]")); }
+  var rows=[].slice.call(bg.querySelectorAll("tr[data-tutor]"));
+  rows.forEach(function(tr){
+    var free=(window.SCH_FREE||{})[tr.dataset.tutor]||[];
+    boxes(tr).forEach(function(b){ b.checked=free.indexOf(parseInt(b.value,10))>=0; });
+    tr.addEventListener("click",function(e){
+      var how=e.target.getAttribute("data-set"); if(how===null) return;
+      boxes(tr).forEach(function(b){
+        var am=parseInt(b.value,10)<=3;
+        b.checked = how==="all" || (how==="am"&&am) || (how==="pm"&&!am);
+      });
+    });
+  });
+  function closeAuto(){ bg.classList.remove("show"); }
+  document.getElementById("autoOpen").addEventListener("click",function(){ errBox.classList.remove("show"); bg.classList.add("show"); });
+  bg.addEventListener("click",function(e){ if(e.target===bg||e.target.hasAttribute("data-auto-close")) closeAuto(); });
+  function fail(msg){ errBox.textContent="⚠ "+msg; errBox.classList.add("show"); }
+
+  var run=document.getElementById("autoRun");
+  run.addEventListener("click",function(){
+    var free={}, keep={}, any=false;
+    rows.forEach(function(tr){
+      free[tr.dataset.tutor]=boxes(tr).filter(function(b){return b.checked;}).map(function(b){ any=true; return parseInt(b.value,10); });
+    });
+    if(!any){ fail("ยังไม่ได้ติ๊กว่าใครว่างเลย"); return; }
+    var keeping=document.getElementById("autoKeep").checked;
+    if(keeping) cellControls.forEach(function(c){
+      if(c.subj.value||c.tutor.value) keep[c.key]={template_id:c.subj.value,tutor_id:c.tutor.value};
+    });
+    run.disabled=true; run.textContent="กำลังจัด…"; errBox.classList.remove("show");
+    fetch("/teaching-schedule/auto-fill/",{method:"POST",credentials:"same-origin",
+      headers:{"Content-Type":"application/json","X-CSRFToken":document.querySelector("#schForm [name=csrfmiddlewaretoken]").value},
+      body:JSON.stringify({date:window.SCH_DATE,free:free,keep:keep,base_id:document.getElementById("autoBase").value})
+    }).then(function(r){
+      if(r.redirected) throw new Error("กรุณาเข้าสู่ระบบก่อน แล้วลองใหม่");
+      return r.json().catch(function(){ throw new Error("ระบบตอบกลับผิดพลาด ลองใหม่อีกครั้ง"); });
+    }).then(function(p){
+      if(!p.ok) throw new Error(p.error);
+      var s={};
+      cellControls.forEach(function(c){
+        var n=p.cells[c.key];
+        if(keep[c.key]) s[c.key]=[c.subj.value,c.tutor.value,""];
+        else s[c.key]=n?[String(n.template_id||""),String(n.tutor_id||""),n.mark]:["","",""];
+      });
+      show(JSON.stringify(s)); commit(); report(p); closeAuto();
+    }).catch(function(e){ fail(e.message||"เชื่อมต่อไม่สำเร็จ"); })
+      .then(function(){ run.disabled=false; run.textContent="✨ จัดตาราง"; });
+  });
+  function report(p){
+    var box=document.getElementById("autoNote"); box.textContent="";
+    var b=document.createElement("b");
+    b.textContent="✨ จัดตามตาราง "+p.base_label+" — เหมือนเดิม "+p.same+" ช่อง · สลับคาบ "+p.moved+" · เปลี่ยนคน "+p.sub+" · ยังไม่มีคนสอน "+p.empty;
+    box.appendChild(b);
+    var tip=document.createElement("div"); tip.className="legend";
+    [["#2563eb","สลับคาบ"],["#f59e0b","เปลี่ยนคน"],["#dc2626","ต้องเลือกเอง"]].forEach(function(x){
+      var d=document.createElement("span"); d.className="dot"; d.style.background=x[0];
+      tip.appendChild(d); tip.appendChild(document.createTextNode(x[1]));
+    });
+    tip.appendChild(document.createTextNode(" · ยังไม่ได้บันทึก ตรวจแล้วกด 💾 (ไม่ถูกใจกด ↶ ย้อนกลับ)"));
+    box.appendChild(tip);
+    if(p.notes.length){
+      var ul=document.createElement("ul");
+      p.notes.forEach(function(n){
+        var li=document.createElement("li"), t=document.querySelector('td.ec[data-time="'+n.slot+'"]');
+        li.textContent=(t?t.parentNode.cells[0].textContent.trim():"")+" "+n.room+" — "+n.text; ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+    box.classList.add("show");
+  }
 })();
 </script>
 {% endverbatim %}

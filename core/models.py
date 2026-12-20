@@ -2230,6 +2230,10 @@ class TutorPayrollEntry(models.Model):
     withholding_amount = models.DecimalField("ภาษีหัก ณ ที่จ่าย", max_digits=12, decimal_places=2, default=0)
     net_amount = models.DecimalField("ยอดโอนสุทธิ", max_digits=12, decimal_places=2, default=0)
     note = models.TextField("หมายเหตุ", blank=True)
+    # Set when the onsite / online part came from a timetable page, so sending
+    # a corrected timetable knows which older amounts it may replace.
+    schedule_sent_at = models.DateTimeField("ส่งจากตารางสอนเมื่อ", null=True, blank=True, editable=False)
+    online_sent_at = models.DateTimeField("ส่งจากตารางออนไลน์เมื่อ", null=True, blank=True, editable=False)
     created_at = models.DateTimeField("วันที่บันทึก", default=timezone.now)
     updated_at = models.DateTimeField("อัปเดตล่าสุด", auto_now=True)
 
@@ -3006,6 +3010,29 @@ class DailyScheduleCell(models.Model):
     @property
     def is_empty(self) -> bool:
         return not (self.grade_label or self.subject_label or self.tutor_id)
+
+
+class TutorDayAvailability(models.Model):
+    """Which periods a tutor is free on one day (used to auto-fill the timetable)."""
+    date = models.DateField("วันที่")
+    tutor = models.ForeignKey(
+        "TeachingTutor", on_delete=models.CASCADE, related_name="day_availabilities", verbose_name="ติวเตอร์",
+    )
+    slots = models.CharField("คาบที่ว่าง", max_length=40, blank=True)  # "0,1,2"; blank = not coming
+
+    class Meta:
+        verbose_name = "Tutor Day Availability"
+        verbose_name_plural = "Tutor Day Availabilities"
+        ordering = ("-date", "tutor__name")
+        constraints = [
+            models.UniqueConstraint(fields=["date", "tutor"], name="uniq_tutor_day_availability"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.date} {self.tutor} [{self.slots}]"
+
+    def slot_list(self) -> list:
+        return [int(x) for x in self.slots.split(",") if x]
 
 
 # =========================================================

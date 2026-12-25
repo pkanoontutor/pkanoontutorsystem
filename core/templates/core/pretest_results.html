@@ -1,0 +1,225 @@
+{% extends "core/base.html" %}
+{% block title %}ผลสอบ Pre-test{% endblock %}
+{% block head %}
+<style>
+  .pr-wrap{max-width:1500px;margin:0 auto;display:grid;gap:12px;}
+  .pr-hero{background:linear-gradient(120deg,#4c1d95,#7c3aed);color:#fff;border-radius:20px;padding:18px 20px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;}
+  .pr-hero h1{margin:0;font-size:22px;font-weight:1000;} .pr-hero p{margin:4px 0 0;font-size:13px;font-weight:700;color:#ede9fe;}
+  .pr-hero a{color:#fff;font-weight:800;font-size:13px;text-decoration:none;margin-left:12px;}
+  .pr-panel{background:#fff;border-radius:16px;padding:12px 14px;box-shadow:0 4px 14px rgba(15,23,42,.07);}
+  .pr-btn{border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:800;cursor:pointer;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;}
+  .pr-btn.violet{background:#7c3aed;color:#fff;border-color:#7c3aed;} .pr-btn.green{background:#16a34a;color:#fff;border-color:#16a34a;}
+  .pr-btn.on{background:#ede9fe;border-color:#7c3aed;color:#5b21b6;}
+  .pr-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;font-weight:800;}
+  .pr-scroll{overflow:auto;max-height:75vh;}
+  table.pr{border-collapse:collapse;width:100%;font-size:13px;min-width:1400px;}
+  table.pr th{background:#f1f5f9;padding:7px 5px;font-weight:900;color:#334155;text-align:left;white-space:nowrap;position:sticky;top:0;z-index:2;cursor:pointer;user-select:none;}
+  table.pr tr.f th{top:33px;background:#f8fafc;cursor:default;padding:4px;}
+  table.pr tr.f input{width:100%;min-width:48px;box-sizing:border-box;border:1px solid #e2e8f0;border-radius:7px;padding:4px 5px;font:inherit;font-size:12px;font-weight:600;}
+  table.pr td{border-top:1px solid #f1f5f9;padding:5px;white-space:nowrap;}
+  table.pr td.num,table.pr th.num{text-align:right;}
+  table.pr tr:hover td{background:#faf5ff;}
+  .tag{display:inline-block;font-size:11px;font-weight:800;border-radius:999px;padding:1px 8px;}
+  .tag.no{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca;} .tag.me{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;}
+  .link-in{border:1px solid #fca5a5;border-radius:7px;padding:4px 6px;font:inherit;font-size:12px;width:170px;}
+  .hint{font-size:12px;color:#64748b;font-weight:600;}
+  .rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;}
+  .room{background:#fff;border-radius:16px;box-shadow:0 4px 14px rgba(15,23,42,.07);overflow:hidden;}
+  .room h3{margin:0;padding:10px 14px;background:#ede9fe;font-size:15px;display:flex;justify-content:space-between;gap:8px;}
+  .room h3 small{font-size:12px;font-weight:800;color:#6d28d9;} .room h3 small.bad{color:#b91c1c;}
+  .room table{width:100%;border-collapse:collapse;font-size:13px;}
+  .room td{padding:5px 10px;border-top:1px solid #f1f5f9;} .room td.num{text-align:right;font-weight:800;}
+  .room tr.miss td{color:#b91c1c;background:#fff7f7;}
+  [hidden]{display:none !important;}
+</style>
+{% endblock %}
+{% block content %}
+<div class="pr-wrap">
+  <div class="pr-hero">
+    <div><h1>📊 ผลสอบ Pre-test (SSP Pre-Entrance)</h1><p>{{ count }} คน{% if unlinked %} · ยังไม่ได้ผูกกับนักเรียน {{ unlinked }} คน{% endif %}</p></div>
+    <div><a href="{% url 'core:pretest_applications' %}">← ใบสมัคร</a><a href="{% url 'core:pkanoon_admin_tool' %}">Admin Tool</a></div>
+  </div>
+
+  <div class="pr-panel">
+    <div class="pr-row">
+      📥 นำเข้าใบแจ้งผลสอบ (PDF เลือกได้หลายไฟล์พร้อมกัน)
+      <input type="file" id="pdfs" accept="application/pdf,.pdf" multiple>
+      <button class="pr-btn violet" type="button" id="upBtn">นำเข้า</button>
+      <span id="upMsg" class="hint">อัปโหลดซ้ำได้ ระบบจะอัปเดตตามเลขที่นั่งสอบ · ไฟล์ PDF ไม่ถูกเก็บไว้ เก็บเฉพาะคะแนน</span>
+    </div>
+    <div id="upFail" class="hint" style="color:#b91c1c;"></div>
+  </div>
+
+  <div class="pr-row">
+    <button class="pr-btn on" type="button" data-tab="table">📋 ตารางคะแนน</button>
+    <button class="pr-btn" type="button" data-tab="rooms">🏫 รายห้อง (ใครยังขาด)</button>
+  </div>
+
+  <section id="tab-table" class="pr-panel">
+    <div class="pr-row" style="margin-bottom:8px;">
+      ชั้น:
+      <button class="pr-btn on" type="button" data-grade="">ทั้งหมด</button>
+      {% for g in grades %}<button class="pr-btn" type="button" data-grade="{{ g }}">{{ g }}</button>{% endfor %}
+      <span style="flex:1"></span>
+      <span id="shown" class="hint"></span>
+      <button class="pr-btn" type="button" id="clearF">ล้างตัวกรอง</button>
+      <button class="pr-btn green" type="button" id="exportBtn">⬇️ Export Excel (ตามที่กรอง)</button>
+    </div>
+    <div class="hint" style="margin-bottom:6px;">กดหัวคอลัมน์เพื่อเรียง (กดซ้ำสลับมาก↔น้อย) · ช่องกรองตัวเลขพิมพ์ได้แบบ <b>&gt;=60</b>, <b>&lt;100</b>, <b>50-80</b> · ช่องข้อความพิมพ์บางส่วนของคำ</div>
+    <div class="pr-scroll">
+      <table class="pr" id="tbl">
+        <thead>
+          <tr id="heads"></tr>
+          <tr class="f" id="filters"></tr>
+        </thead>
+        <tbody id="body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="tab-rooms" hidden>
+    <div class="pr-panel hint" style="margin-bottom:12px;">แสดงนักเรียนทุกคนที่เรียนอยู่ในแต่ละคลาส (คลาส ป.4–ป.6 และคลาสที่มีคนมีผลสอบ) · <b style="color:#b91c1c;">แถวแดง = ยังไม่มีผลสอบในระบบ</b> · ถ้ามีผลแล้วแต่ยังแดง ให้ไปผูกชื่อในแท็บตารางคะแนน</div>
+    <div class="rooms">
+      {% for g in groups %}
+      <div class="room">
+        <h3>{{ g.name }} <small {% if g.missing %}class="bad"{% endif %}>มีผล {{ g.have }}/{{ g.have|add:g.missing }}{% if g.missing %} · ขาด {{ g.missing }}{% endif %}</small></h3>
+        <table>
+          {% for x in g.rows %}
+          <tr {% if not x.result %}class="miss"{% endif %}>
+            <td>{{ x.student.nickname|default:"-" }}</td>
+            <td>{{ x.student.full_name|default:"" }}</td>
+            {% if x.result %}
+              <td class="num">{{ x.result.total|floatformat:"-1" }}/{{ x.result.total_full }}</td>
+              <td class="num" title="ลำดับในชั้น">#{{ x.result.rank_grade|default:"-" }}{% if x.result.grade_count %}<span class="hint">/{{ x.result.grade_count }}</span>{% endif %}</td>
+            {% else %}
+              <td class="num" colspan="2">ยังไม่มีผล</td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </table>
+      </div>
+      {% empty %}
+      <div class="pr-panel">ยังไม่มีคลาส</div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<form id="exportForm" method="post" action="{% url 'core:pretest_results_export' %}" hidden>{% csrf_token %}<input name="ids"><input name="name"></form>
+<datalist id="studentList">{% for s in student_options %}<option value="{{ s.label }}" data-id="{{ s.id }}"></option>{% endfor %}</datalist>
+<script id="rows-data" type="application/json">{{ rows_json|safe }}</script>
+<script>
+(function(){
+  "use strict";
+  const CSRF="{{ csrf_token }}", rows=JSON.parse(document.getElementById("rows-data").textContent);
+  const SUBJ={{ subjects_json|safe }};
+  const COLS=[
+    ["seat","เลขที่นั่ง","t"],["name","ชื่อ-นามสกุล","t"],["nickname","ชื่อเล่น","t"],["grade","ชั้น","t"],
+    ["school","โรงเรียน","t"],["classes","คลาสที่เรียน","t"],["total","คะแนนรวม","n"],["t","T รวม","n"],
+    ["rank_grade","ลำดับในชั้น","n"],["pct_grade","% แรกของชั้น","n"],["rank_all","ลำดับรวม","n"],
+    ...SUBJ.map(s=>[s[0],s[1],"n"]),
+  ];
+  let sortKey="total", sortDir=-1, grade="";
+  const filt={};
+  const heads=document.getElementById("heads"), frow=document.getElementById("filters"), body=document.getElementById("body");
+  const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const fmt=v=>v==null||v===""?"-":(typeof v==="number"?(+v.toFixed(3)).toString():v);
+
+  COLS.forEach(([k,label,type])=>{
+    const th=document.createElement("th"); th.textContent=label; th.dataset.k=k; if(type==="n") th.className="num";
+    th.addEventListener("click",()=>{ if(sortKey===k) sortDir=-sortDir; else { sortKey=k; sortDir=type==="n"&&!/rank/.test(k)?-1:1; } draw(); });
+    heads.appendChild(th);
+    const f=document.createElement("th"), inp=document.createElement("input");
+    inp.placeholder=type==="n"?">=":"ค้นหา"; inp.addEventListener("input",()=>{ filt[k]=inp.value.trim(); draw(); });
+    f.appendChild(inp); frow.appendChild(f);
+  });
+  heads.insertAdjacentHTML("beforeend","<th>ผูกนักเรียน</th>"); frow.insertAdjacentHTML("beforeend","<th></th>");
+
+  function numOk(v,q){
+    if(v==null) return false;
+    let m=q.match(/^(>=|<=|>|<|=)?\s*(-?[\d.]+)$/);
+    if(m){ const x=+m[2]; return {">=":v>=x,"<=":v<=x,">":v>x,"<":v<x}[m[1]] ?? v===x; }
+    m=q.match(/^(-?[\d.]+)\s*-\s*(-?[\d.]+)$/);
+    return m ? v>=+m[1] && v<=+m[2] : String(v).includes(q);
+  }
+  function visible(){
+    return rows.filter(r=>(!grade||r.grade===grade) && COLS.every(([k,,type])=>{
+      const q=filt[k]; if(!q) return true;
+      return type==="n" ? numOk(r[k],q) : String(r[k]??"").toLowerCase().includes(q.toLowerCase());
+    })).sort((a,b)=>{
+      const x=a[sortKey], y=b[sortKey];
+      if(x==null||x==="") return 1; if(y==null||y==="") return -1;
+      return (typeof x==="number" ? x-y : String(x).localeCompare(String(y),"th"))*sortDir;
+    });
+  }
+  let shown=[];
+  function draw(){
+    shown=visible();
+    [...heads.children].forEach(th=>{ th.textContent=th.textContent.replace(/ [▲▼]$/,""); if(th.dataset.k===sortKey) th.textContent+=sortDir>0?" ▲":" ▼"; });
+    body.innerHTML=shown.map(r=>"<tr>"+COLS.map(([k,,type])=>{
+      let v=fmt(r[k]);
+      if(k==="total") v=`<b>${fmt(r.total)}</b><span class="hint">/${r.full}</span>`;
+      else if(k==="rank_grade"&&r.rank_grade) v=`${r.rank_grade}<span class="hint">/${r.grade_count}</span>`;
+      else if(k==="rank_all"&&r.rank_all) v=`${r.rank_all}<span class="hint">/${r.all_count}</span>`;
+      else if(k==="pct_grade"&&r.pct_grade!=null) v=r.pct_grade+"%";
+      else v=esc(v);
+      return `<td class="${type==="n"?"num":""}">${v}</td>`;
+    }).join("")+`<td>${r.linked?(r.manual?'<span class="tag me">ผูกเอง</span> ':'')+'<button class="pr-btn" style="padding:2px 8px;font-size:11px;" data-unlink="'+r.id+'">เปลี่ยน</button>'
+      :'<span class="tag no">ยังไม่ผูก</span> <input class="link-in" list="studentList" placeholder="พิมพ์ชื่อเล่น…" data-link="'+r.id+'">'}</td></tr>`).join("");
+    document.getElementById("shown").textContent=`แสดง ${shown.length}/${rows.length} คน`;
+  }
+  draw();
+
+  document.querySelectorAll("[data-grade]").forEach(b=>b.addEventListener("click",()=>{
+    grade=b.dataset.grade; document.querySelectorAll("[data-grade]").forEach(x=>x.classList.toggle("on",x===b)); draw();
+  }));
+  document.getElementById("clearF").addEventListener("click",()=>{ frow.querySelectorAll("input").forEach(i=>i.value=""); Object.keys(filt).forEach(k=>delete filt[k]); draw(); });
+  document.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{
+    document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("on",x===b));
+    document.getElementById("tab-table").hidden=b.dataset.tab!=="table";
+    document.getElementById("tab-rooms").hidden=b.dataset.tab!=="rooms";
+  }));
+  document.getElementById("exportBtn").addEventListener("click",()=>{
+    if(!shown.length){ alert("ไม่มีรายการที่ตรงตัวกรอง"); return; }
+    const f=document.getElementById("exportForm");
+    f.ids.value=JSON.stringify(shown.map(r=>r.id)); f.name.value="pretest-results"+(grade?"-"+grade.replace("ป.","p").replace("ม.","m"):"");
+    f.submit();
+  });
+
+  async function api(id,field,value){
+    const r=await fetch("{% url 'core:pretest_results_api' %}",{method:"POST",headers:{"Content-Type":"application/json","X-CSRFToken":CSRF},body:JSON.stringify({id,field,value})});
+    const j=await r.json().catch(()=>({ok:false,error:"ระบบตอบกลับผิดพลาด"}));
+    if(!j.ok) alert(j.error||"บันทึกไม่สำเร็จ"); return j.ok;
+  }
+  body.addEventListener("change",async e=>{
+    const id=e.target.dataset.link; if(!id) return;
+    const o=[...document.querySelectorAll("#studentList option")].find(o=>o.value===e.target.value);
+    if(!o){ alert("เลือกชื่อจากรายการที่ขึ้นมา"); return; }
+    if(await api(+id,"student",+o.dataset.id)) location.reload();
+  });
+  body.addEventListener("click",async e=>{
+    const id=e.target.dataset.unlink; if(!id) return;
+    if(confirm("ยกเลิกการผูกนักเรียนของผลสอบนี้ แล้วเลือกใหม่?") && await api(+id,"student",null)) location.reload();
+  });
+
+  // Upload in batches: many PDFs in one request would hit the server's file-count limit.
+  document.getElementById("upBtn").addEventListener("click",async()=>{
+    const files=[...document.getElementById("pdfs").files], msg=document.getElementById("upMsg"), fail=document.getElementById("upFail");
+    if(!files.length){ alert("เลือกไฟล์ PDF ก่อน"); return; }
+    const btn=document.getElementById("upBtn"); btn.disabled=true; fail.textContent="";
+    let ok=0, linked=0, bad=[];
+    for(let i=0;i<files.length;i+=15){
+      msg.textContent=`กำลังนำเข้า ${i}/${files.length}…`;
+      const fd=new FormData(); files.slice(i,i+15).forEach(f=>fd.append("files",f));
+      try{
+        const r=await fetch("{% url 'core:pretest_results_upload' %}",{method:"POST",headers:{"X-CSRFToken":CSRF},body:fd});
+        const j=await r.json(); ok+=j.done.length; linked+=j.done.filter(d=>d.linked).length; bad.push(...j.failed.map(f=>f.file+": "+f.error));
+      }catch(e){ bad.push(`ไฟล์ที่ ${i+1}-${Math.min(i+15,files.length)}: อัปโหลดไม่สำเร็จ`); }
+    }
+    msg.textContent=`✅ นำเข้า ${ok} ไฟล์ (ผูกกับนักเรียนอัตโนมัติ ${linked}) — กำลังโหลดหน้าใหม่…`;
+    if(bad.length){ fail.textContent="❌ "+bad.join(" · "); btn.disabled=false; msg.textContent+=" (มีไฟล์ที่ไม่สำเร็จ ดูด้านล่าง)"; return; }
+    setTimeout(()=>location.reload(),900);
+  });
+})();
+</script>
+{% endblock %}

@@ -4,6 +4,7 @@ from . import replays
 from . import home_budget
 from . import official_docs
 from . import pretest
+from . import pretest_results
 from . import announcements
 from . import tutor_pay
 from . import payroll
@@ -140,6 +141,10 @@ urlpatterns = [
     path("pretest-applications/<int:pk>/form.pdf", pretest.pretest_form_pdf, name="pretest_form_pdf"),
     path("pretest-applications/combined.pdf", pretest.pretest_combined_pdf, name="pretest_combined_pdf"),
     path("pretest-applications/api/", pretest.pretest_api, name="pretest_api"),
+    path("pretest-applications/results/", pretest_results.results_page, name="pretest_results"),
+    path("pretest-applications/results/upload/", pretest_results.results_upload, name="pretest_results_upload"),
+    path("pretest-applications/results/api/", pretest_results.results_api, name="pretest_results_api"),
+    path("pretest-applications/results/export/", pretest_results.results_export, name="pretest_results_export"),
     path("home-budget/api/", home_budget.home_budget_api, name="home_budget_api"),
     path("sub-admin/manage/", views.sub_admin_manage, name="sub_admin_manage"),
     path("sub-admin/<slug:slug>/", views.sub_admin_page, name="sub_admin_page"),

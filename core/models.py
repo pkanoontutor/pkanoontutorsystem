@@ -4058,6 +4058,36 @@ class PretestApplication(models.Model):
         return f"{self.nickname} {self.first_name}".strip()
 
 
+class PretestResult(models.Model):
+    """One child's SSP Pre-Entrance result, read from the school's result PDF."""
+    seat_no = models.CharField("เลขที่นั่งสอบ", max_length=20, unique=True)
+    first_name = models.CharField("ชื่อจริง", max_length=150, blank=True)
+    last_name = models.CharField("นามสกุล", max_length=150, blank=True)
+    grade = models.CharField("ชั้น", max_length=10, blank=True)
+    school = models.CharField("โรงเรียน", max_length=150, blank=True)
+    total = models.FloatField("คะแนนรวม", default=0)
+    total_full = models.PositiveIntegerField("คะแนนเต็ม", default=0)
+    t_score = models.FloatField("คะแนน T รวม (ในชั้น)", null=True, blank=True)
+    rank_grade = models.PositiveIntegerField("ลำดับในชั้น", null=True, blank=True)
+    grade_count = models.PositiveIntegerField("ผู้สอบในชั้น", null=True, blank=True)
+    rank_all = models.PositiveIntegerField("ลำดับรวมทุกชั้น", null=True, blank=True)
+    all_count = models.PositiveIntegerField("ผู้สอบทั้งหมด", null=True, blank=True)
+    subjects = models.JSONField("คะแนนรายวิชา", default=dict, blank=True)  # {"math": {"score", "full", "avg", "t", "rank"}}
+    application = models.ForeignKey(PretestApplication, verbose_name="ใบสมัคร", on_delete=models.SET_NULL,
+                                    null=True, blank=True, related_name="results")
+    student = models.ForeignKey(Student, verbose_name="นักเรียนในระบบ", on_delete=models.SET_NULL,
+                                null=True, blank=True, related_name="pretest_results")
+    manual_link = models.BooleanField("ผูกนักเรียนเอง", default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("grade", "-total")
+
+    def __str__(self) -> str:
+        return f"{self.seat_no} {self.first_name} {self.total}"
+
+
 class PrintSupplyLog(models.Model):
     class Reason(models.TextChoices):
         ORDER = "order", "สั่งปรินท์"

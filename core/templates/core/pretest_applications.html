@@ -51,7 +51,7 @@
 <div class="pt-wrap">
   <div class="pt-hero">
     <div><h1>📝 ใบสมัครสอบ Pre-test</h1><p>โรงเรียนสตรีสมุทรปราการ · เด็ก 1 คน ยื่นได้ 1 ใบ · ค่าสมัคร {{ fee }} บาท</p></div>
-    <a href="{% url 'core:pkanoon_admin_tool' %}" style="color:#fff;font-weight:800;font-size:13px;text-decoration:none;">← Admin Tool</a>
+    <div><a href="{% url 'core:pretest_results' %}" style="color:#fff;font-weight:900;font-size:14px;text-decoration:none;background:rgba(255,255,255,.18);border-radius:10px;padding:8px 12px;margin-right:10px;">📊 ผลสอบ</a><a href="{% url 'core:pkanoon_admin_tool' %}" style="color:#fff;font-weight:800;font-size:13px;text-decoration:none;">← Admin Tool</a></div>
   </div>
 
   {% for m in messages %}<div class="pt-panel" style="font-weight:800;">{{ m }}</div>{% endfor %}

@@ -1,0 +1,103 @@
+{% extends "core/base.html" %}
+{% block title %}ใช้ดาว{% endblock %}
+{% block head %}
+<style>
+  .sp{max-width:1000px;margin:0 auto 30px;display:grid;gap:14px;}
+  .sp .hero{background:linear-gradient(135deg,#dc2626,#16a34a);color:#fff;border-radius:20px;padding:16px 20px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;}
+  .sp .hero h1{margin:0;font-size:22px;} .sp .hero a{color:#fff;font-weight:800;font-size:13px;margin-left:10px;}
+  .pn{background:#fff;border-radius:16px;padding:14px;box-shadow:0 4px 14px rgba(15,23,42,.07);min-width:0;}
+  .pn h3{margin:0 0 8px;font-size:16px;} .mut{font-size:12.5px;color:#64748b;font-weight:700;}
+  .f{display:flex;flex-wrap:wrap;gap:10px;align-items:end;}
+  .f label{display:grid;gap:4px;font-size:13px;font-weight:800;color:#334155;}
+  .in{border:1px solid #cbd5e1;border-radius:10px;padding:8px;font:inherit;font-size:14px;background:#fff;}
+  .b{border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:900;font-size:14px;background:#dc2626;color:#fff;cursor:pointer;}
+  .b.soft{background:#f1f5f9;color:#334155;}
+  .cls{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;}
+  .cls label{display:inline-flex;gap:5px;align-items:center;background:#f8fafc;border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:700;cursor:pointer;}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  th,td{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left;}
+  th{font-size:12px;color:#64748b;} .n{text-align:right;font-weight:900;}
+  tr.zero td{opacity:.5;}
+  .msg{padding:9px 13px;border-radius:12px;font-weight:800;background:#ecfdf5;color:#065f46;} .msg.error{background:#fee2e2;color:#991b1b;}
+  .sum{font-size:15px;font-weight:900;color:#991b1b;}
+  .undone{opacity:.55;text-decoration:line-through;}
+</style>
+{% endblock %}
+{% block content %}
+<div class="sp">
+  <div class="hero">
+    <h1>🎄 ใช้ดาว (หักดาวทั้งหมดของคนที่มาเรียน)</h1>
+    <div><a href="{% url 'core:homework_stars' %}">⭐ สะสมดาว</a><a href="{% url 'core:homework_stars_report' %}">📊 Report</a></div>
+  </div>
+  {% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}
+
+  <div class="pn">
+    <h3>1) เลือกวันกิจกรรม</h3>
+    <div class="mut">ระบบดึงนักเรียนที่ <b>เช็คชื่อ "มา"</b> ในวันนั้นจากหน้า Dashboard (ต้องเช็คชื่อก่อน) จะเลือกเฉพาะบางห้องก็ได้ ถ้าไม่ติ๊กห้องไหนเลยจะนับทุกห้อง</div>
+    <form method="get" style="margin-top:10px;">
+      <div class="f"><label>วันที่<input class="in" type="date" name="date" value="{{ day|date:'Y-m-d' }}"></label><button class="b soft" type="submit">ดูรายชื่อ</button></div>
+      <div class="cls">{% for c in classes %}<label><input type="checkbox" name="classes" value="{{ c.id }}" {% if c.id in class_ids %}checked{% endif %}> {{ c.name }}</label>{% endfor %}</div>
+    </form>
+  </div>
+
+  <div class="pn">
+    <h3>2) ตรวจรายชื่อ แล้วกดใช้ดาว</h3>
+    {% if rows %}
+    <form method="post" onsubmit="return confirmSpend(this)">{% csrf_token %}
+      <input type="hidden" name="date" value="{{ day|date:'Y-m-d' }}">
+      {% for c in class_ids %}<input type="hidden" name="classes" value="{{ c }}">{% endfor %}
+      <div class="f" style="margin-bottom:10px;">
+        <label>ชื่อกิจกรรม<input class="in" name="title" maxlength="200" required placeholder="เช่น กิจกรรมคริสต์มาส 2569" style="min-width:260px;"></label>
+        <span class="sum" id="spSum">มาเรียน {{ rows|length }} คน · มีดาว {{ with_stars }} คน · รวม ⭐ {{ total_stars }}</span>
+      </div>
+      <table>
+        <tr><th style="width:34px;"><input type="checkbox" checked onclick="document.querySelectorAll('.pick').forEach(x=>x.checked=this.checked);recount()"></th><th>นักเรียน</th><th>ห้อง</th><th class="n">ดาวที่จะถูกหัก</th></tr>
+        {% for r in rows %}
+        <tr class="{% if not r.stars %}zero{% endif %}">
+          <td><input type="checkbox" class="pick" name="students" value="{{ r.student_id }}" data-stars="{{ r.stars }}" checked onchange="recount()"></td>
+          <td><b>{{ r.nickname }}</b> <span class="mut">{{ r.full_name }}</span></td>
+          <td class="mut">{{ r.classes }}</td>
+          <td class="n">⭐ {{ r.stars }}</td>
+        </tr>
+        {% endfor %}
+      </table>
+      <div style="margin-top:12px;text-align:right;"><button class="b" type="submit" id="spBtn">🎄 ใช้ดาวทั้งหมดของคนที่เลือก</button></div>
+    </form>
+    {% else %}
+      <div class="mut" style="text-align:center;padding:18px;">ไม่มีนักเรียนที่เช็คชื่อ "มา" ในวันที่ {{ day|date:"d/m/Y" }}{% if class_ids %} ในห้องที่เลือก{% endif %}</div>
+    {% endif %}
+  </div>
+
+  <div class="pn">
+    <h3>ประวัติการใช้ดาว</h3>
+    <table>
+      <tr><th>กิจกรรม</th><th>วันที่</th><th class="n">คน</th><th class="n">ดาว</th><th>ทำโดย</th><th></th></tr>
+      {% for s in spends %}
+      <tr>
+        <td class="{% if s.undone_at %}undone{% endif %}"><b>{{ s.title }}</b>{% if s.people %}<details><summary class="mut" style="cursor:pointer;">ดูรายชื่อ</summary><div class="mut">{{ s.people|join:" · " }}</div></details>{% endif %}</td>
+        <td>{{ s.spend_date|date:"d/m/Y" }}</td>
+        <td class="n">{{ s.student_count }}</td>
+        <td class="n">⭐ {{ s.star_count }}</td>
+        <td class="mut">{{ s.created_by.username|default:"-" }} · {{ s.created_at|date:"d/m H:i" }}</td>
+        <td>{% if s.undone_at %}<span class="mut">ยกเลิกแล้ว</span>{% else %}<form method="post" onsubmit="return confirm('ยกเลิกและคืนดาวให้ทุกคนในรายการนี้?')">{% csrf_token %}<input type="hidden" name="action" value="undo"><input type="hidden" name="id" value="{{ s.id }}"><button class="b soft" type="submit">↩ ยกเลิก/คืนดาว</button></form>{% endif %}</td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="mut" style="text-align:center;padding:16px;">ยังไม่เคยใช้ดาว</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+<script>
+function recount(){
+  const p=[...document.querySelectorAll('.pick')].filter(x=>x.checked);
+  const stars=p.reduce((a,x)=>a+(+x.dataset.stars||0),0);
+  document.getElementById('spSum').textContent='เลือก '+p.length+' คน · มีดาว '+p.filter(x=>+x.dataset.stars).length+' คน · รวม ⭐ '+stars;
+  return stars;
+}
+function confirmSpend(f){
+  const n=[...document.querySelectorAll('.pick')].filter(x=>x.checked).length;
+  if(!n){alert('ยังไม่ได้เลือกนักเรียน');return false;}
+  return confirm('หักดาวทั้งหมดของ '+n+' คน รวม '+recount()+' ดวง ในกิจกรรม "'+f.title.value+'"?\n(ยกเลิกคืนดาวได้ภายหลังจากประวัติ)');
+}
+</script>
+{% endblock %}

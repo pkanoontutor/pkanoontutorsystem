@@ -14276,8 +14276,9 @@ def homework_stars(request: HttpRequest) -> HttpResponse:
         weekend = date.fromisoformat(weekends[0]["value"])
 
     enrollments = list(_active_enrollments_for_payment())
-    totals = dict(
-        HomeworkStar.objects.values("student_id").annotate(n=Count("id")).values_list("student_id", "n")
+    totals = dict(  # stars still available (used ones, e.g. spent on an activity, excluded)
+        HomeworkStar.objects.filter(redeemed_at__isnull=True)
+        .values("student_id").annotate(n=Count("id")).values_list("student_id", "n")
     )
     lesson_dates = {
         cls_id: _lesson_date_in_weekend(cls, weekend)
@@ -14377,7 +14378,9 @@ def homework_stars_report(request: HttpRequest) -> HttpResponse:
     grades = sorted({g for g in (_grade_from_class_name(c.name) for c in all_classes.values()) if g},
                     key=lambda g: grade_order.index(g) if g in grade_order else 99)
 
-    totals = dict(HomeworkStar.objects.values("student_id").annotate(n=Count("id")).values_list("student_id", "n"))
+    totals = dict(HomeworkStar.objects.filter(redeemed_at__isnull=True)
+                  .values("student_id").annotate(n=Count("id")).values_list("student_id", "n"))
+    earned = dict(HomeworkStar.objects.values("student_id").annotate(n=Count("id")).values_list("student_id", "n"))
     last = dict(HomeworkStar.objects.values("student_id").annotate(d=Max("lesson_date")).values_list("student_id", "d"))
 
     rows = []
@@ -14393,7 +14396,8 @@ def homework_stars_report(request: HttpRequest) -> HttpResponse:
             continue
         rows.append({"student": st, "classes": ", ".join(c.name for c in classes) or "-",
                      "class_ids": {c.id for c in classes},
-                     "total": totals.get(sid, 0), "last": last.get(sid)})
+                     "total": totals.get(sid, 0), "earned": earned.get(sid, 0),
+                     "used": earned.get(sid, 0) - totals.get(sid, 0), "last": last.get(sid)})
     rows.sort(key=lambda r: (-r["total"], r["student"].nickname or r["student"].full_name or ""))
     rank = 0
     for i, r in enumerate(rows):

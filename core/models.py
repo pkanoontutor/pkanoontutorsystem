@@ -3765,6 +3765,8 @@ class HomeworkStar(models.Model):
     )
     lesson_date = models.DateField("วันที่เรียน")
     redeemed_at = models.DateTimeField("ใช้เป็นส่วนลดแล้วเมื่อ", null=True, blank=True)
+    spend = models.ForeignKey("StarSpend", verbose_name="ใช้ในกิจกรรม", on_delete=models.SET_NULL,
+                              null=True, blank=True, related_name="stars")
     created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField("วันที่บันทึก", default=timezone.now)
 
@@ -4304,3 +4306,23 @@ class AdmissionLink(models.Model):
 
     def __str__(self) -> str:
         return f"{self.label or self.tutoring_class} ({self.code})"
+
+
+class StarSpend(models.Model):
+    """Stars used up in one go, e.g. a Christmas activity: every unused star
+    of the students checked in as present on that day is marked used. The
+    stars are kept (redeemed_at + spend), so an undo gives them back."""
+    title = models.CharField("กิจกรรม", max_length=200)
+    spend_date = models.DateField("วันที่กิจกรรม")
+    class_ids = models.CharField("เฉพาะห้อง (id คั่นด้วย ,)", max_length=500, blank=True)
+    student_count = models.PositiveIntegerField("จำนวนนักเรียน", default=0)
+    star_count = models.PositiveIntegerField("จำนวนดาวที่ใช้", default=0)
+    created_by = models.ForeignKey("auth.User", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+    undone_at = models.DateTimeField("ยกเลิกเมื่อ", null=True, blank=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    def __str__(self) -> str:
+        return f"{self.title} {self.spend_date}"

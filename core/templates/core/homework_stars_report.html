@@ -100,7 +100,7 @@
           <tr class="{% if not r.student.is_active %}off{% endif %}">
             <td style="width:26px;">{{ r.rank }}</td>
             <td>{{ r.student.nickname|default:r.student.full_name }}{% if not r.student.is_active %}<span class="tag">inactive</span>{% endif %}</td>
-            <td class="n star">⭐ {{ r.total }}</td>
+            <td class="n star">⭐ {{ r.total }}{% if r.earned != r.total %}<br><span class="muted" style="font-size:11px;">สะสม {{ r.earned }} · ใช้ไป {{ r.used }}</span>{% endif %}</td>
           </tr>
           {% empty %}
           <tr><td class="muted" style="text-align:center;">ไม่มีนักเรียน</td></tr>
@@ -112,13 +112,13 @@
     {% else %}
     <div style="overflow-x:auto;">
     <table>
-      <tr><th style="width:46px;">อันดับ</th><th>นักเรียน</th><th>ห้อง</th><th class="n">ดาวสะสม</th><th class="n">ได้ดาวล่าสุด</th></tr>
+      <tr><th style="width:46px;">อันดับ</th><th>นักเรียน</th><th>ห้อง</th><th class="n">ดาวคงเหลือ</th><th class="n">ได้ดาวล่าสุด</th></tr>
       {% for r in rows %}
       <tr class="{% if not r.student.is_active %}off{% endif %}">
         <td>{{ r.rank }}</td>
         <td>{{ r.student.nickname|default:r.student.full_name }}{% if not r.student.is_active %}<span class="tag">inactive</span>{% endif %}<br><span class="muted">{{ r.student.full_name }}</span></td>
         <td class="muted">{{ r.classes }}</td>
-        <td class="n star">⭐ {{ r.total }}</td>
+        <td class="n star">⭐ {{ r.total }}{% if r.earned != r.total %}<br><span class="muted" style="font-size:11px;">สะสม {{ r.earned }} · ใช้ไป {{ r.used }}</span>{% endif %}</td>
         <td class="n muted">{{ r.last|date:"d/m/Y"|default:"-" }}</td>
       </tr>
       {% empty %}

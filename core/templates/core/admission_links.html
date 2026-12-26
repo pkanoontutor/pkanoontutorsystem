@@ -1,0 +1,99 @@
+{% extends "core/base.html" %}
+{% block title %}ลิงก์ฟอร์มรับสมัครแยกห้อง{% endblock %}
+{% block head %}
+<style>
+  .al{max-width:1050px;margin:0 auto 30px;display:grid;gap:14px;}
+  .al .hero{background:linear-gradient(120deg,#4338ca,#0ea5e9);color:#fff;border-radius:20px;padding:16px 20px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;}
+  .al .hero h1{margin:0;font-size:22px;} .al .hero a{color:#fff;font-weight:800;font-size:13px;margin-left:10px;}
+  .pn{background:#fff;border-radius:16px;padding:14px;box-shadow:0 4px 14px rgba(15,23,42,.07);min-width:0;}
+  .pn h3{margin:0 0 8px;font-size:16px;} .mut{font-size:12.5px;color:#64748b;font-weight:700;overflow-wrap:anywhere;}
+  .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;}
+  .f label{display:grid;gap:4px;font-size:13px;font-weight:800;color:#334155;}
+  .in{border:1px solid #cbd5e1;border-radius:10px;padding:8px;font:inherit;font-size:14px;width:100%;box-sizing:border-box;background:#fff;}
+  .b{border:0;border-radius:10px;padding:8px 13px;font:inherit;font-weight:900;font-size:13px;background:#4338ca;color:#fff;cursor:pointer;}
+  .b.soft{background:#f1f5f9;color:#334155;} .b.red{background:#fee2e2;color:#991b1b;} .b.on{background:#dcfce7;color:#166534;}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;}
+  th,td{padding:9px 8px;border-bottom:1px solid #e2e8f0;text-align:left;vertical-align:middle;}
+  th{font-size:12px;color:#64748b;}
+  tr.off td{opacity:.5;}
+  .url{font-family:monospace;font-size:12px;background:#f8fafc;border-radius:8px;padding:4px 8px;display:inline-block;max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;}
+  .tag{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:800;background:#eef2ff;color:#3730a3;}
+  .msg{padding:9px 13px;border-radius:12px;font-weight:800;background:#ecfdf5;color:#065f46;} .msg.error{background:#fee2e2;color:#991b1b;}
+  .edit-row{display:none;} .edit-row.open{display:table-row;} .edit-row td{background:#f8fafc;}
+</style>
+{% endblock %}
+{% block content %}
+<div class="al">
+  <div class="hero">
+    <h1>🔗 ลิงก์ฟอร์มรับสมัครแยกห้อง</h1>
+    <div><a href="{% url 'core:admission_report' %}">📋 รายงานรับสมัคร</a><a href="/pkanoon-admin-tool/#seatOverview">🪑 ที่นั่งคงเหลือ</a></div>
+  </div>
+  {% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}
+
+  <div class="pn">
+    <h3>หลักการทำงาน</h3>
+    <div class="mut">ลิงก์แต่ละอันล็อก <b>ระดับชั้น</b> และ <b>รอบเวลา</b> (และ <b>ประเภท</b> ถ้าเลือกไว้) ผู้ปกครองแก้ช่องเหล่านี้ไม่ได้ เมื่อส่งฟอร์มแล้ว รายการจะถูก assign เข้าห้องที่ผูกไว้ทันที และขึ้นในห้องนั้นบน Dashboard เป็น 📝 จองเรียน (หรือ ⏳ รอคิว ถ้าเป็นจองที่นั่งล่วงหน้า)<br>
+      ลิงก์ทั่วไป (ไม่ผูกห้อง): <span class="url">{{ general_url }}</span> <button class="b soft" type="button" onclick="copyUrl('{{ general_url }}', this)">📋 คัดลอก</button></div>
+  </div>
+
+  <div class="pn">
+    <h3>➕ สร้างลิงก์ใหม่</h3>
+    <form method="post" class="f">{% csrf_token %}
+      <input type="hidden" name="action" value="save">
+      <label>ห้อง<select class="in" name="tutoring_class" required onchange="fillFromClass(this)"><option value="">— เลือกห้อง —</option>{% for c in classes %}<option value="{{ c.id }}" data-grade="{{ c.grade }}" data-slot="{{ c.slot }}">{{ c.name }}</option>{% endfor %}</select></label>
+      <label>ระดับชั้น (ล็อก)<select class="in" name="grade_level" required>{% for v,l in grade_choices %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+      <label>รอบเวลา (ล็อก)<select class="in" name="time_slot" required>{% for v,l in slot_choices %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+      <label>ประเภท<select class="in" name="request_type"><option value="">ให้ผู้ปกครองเลือกเอง</option>{% for v,l in type_choices %}<option value="{{ v }}">ล็อกเป็น {{ l }}</option>{% endfor %}</select></label>
+      <label>ชื่อเรียก (ไม่บังคับ)<input class="in" name="label" maxlength="200" placeholder="เช่น ลิงก์ LINE กลุ่ม ป.6"></label>
+      <div><button class="b" type="submit">สร้างลิงก์</button></div>
+    </form>
+  </div>
+
+  <div class="pn" style="overflow-x:auto;">
+    <h3>ลิงก์ทั้งหมด ({{ links|length }})</h3>
+    <table>
+      <thead><tr><th>ห้องที่ผูก</th><th>ล็อกไว้</th><th>จองอยู่ในห้อง</th><th>ลิงก์</th><th></th></tr></thead>
+      <tbody>
+      {% for l in links %}
+        <tr class="{% if not l.is_active or not l.tutoring_class.is_active %}off{% endif %}">
+          <td><b>{{ l.tutoring_class.name }}</b>{% if l.label %}<div class="mut">{{ l.label }}</div>{% endif %}{% if not l.tutoring_class.is_active %}<div class="mut" style="color:#b91c1c;">ห้องนี้ปิดแล้ว ลิงก์ใช้ไม่ได้</div>{% endif %}</td>
+          <td><span class="tag">{{ l.get_grade_level_display }}</span> <span class="tag">{{ l.get_time_slot_display }}</span> <span class="tag" style="background:#f1f5f9;color:#334155;">{% if l.request_type %}{{ l.get_request_type_display }}{% else %}ผู้ปกครองเลือกประเภท{% endif %}</span></td>
+          <td>{{ l.open_count }} คน</td>
+          <td><span class="url" title="{{ l.url }}">{{ l.url }}</span></td>
+          <td style="white-space:nowrap;">
+            <button class="b" type="button" onclick="copyUrl('{{ l.url }}', this)" {% if not l.is_active %}disabled{% endif %}>📋 คัดลอก</button>
+            <button class="b soft" type="button" onclick="document.getElementById('ed{{ l.id }}').classList.toggle('open')">✏️</button>
+            <form method="post" style="display:inline;">{% csrf_token %}<input type="hidden" name="action" value="toggle"><input type="hidden" name="id" value="{{ l.id }}"><button class="b {% if l.is_active %}red{% else %}on{% endif %}" type="submit">{% if l.is_active %}ปิด{% else %}เปิด{% endif %}</button></form>
+          </td>
+        </tr>
+        <tr class="edit-row" id="ed{{ l.id }}"><td colspan="5">
+          <form method="post" class="f">{% csrf_token %}
+            <input type="hidden" name="action" value="save"><input type="hidden" name="id" value="{{ l.id }}">
+            <label>ห้อง<select class="in" name="tutoring_class">{% for c in classes %}<option value="{{ c.id }}" {% if c.id == l.tutoring_class_id %}selected{% endif %}>{{ c.name }}</option>{% endfor %}</select></label>
+            <label>ระดับชั้น<select class="in" name="grade_level">{% for v,lb in grade_choices %}<option value="{{ v }}" {% if v == l.grade_level %}selected{% endif %}>{{ lb }}</option>{% endfor %}</select></label>
+            <label>รอบเวลา<select class="in" name="time_slot">{% for v,lb in slot_choices %}<option value="{{ v }}" {% if v == l.time_slot %}selected{% endif %}>{{ lb }}</option>{% endfor %}</select></label>
+            <label>ประเภท<select class="in" name="request_type"><option value="">ให้ผู้ปกครองเลือกเอง</option>{% for v,lb in type_choices %}<option value="{{ v }}" {% if v == l.request_type %}selected{% endif %}>ล็อกเป็น {{ lb }}</option>{% endfor %}</select></label>
+            <label>ชื่อเรียก<input class="in" name="label" maxlength="200" value="{{ l.label }}"></label>
+            <div><button class="b" type="submit">บันทึก</button></div>
+          </form>
+        </td></tr>
+      {% empty %}
+        <tr><td colspan="5" class="mut" style="text-align:center;padding:20px;">ยังไม่มีลิงก์ — สร้างจากด้านบน</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<script>
+function fillFromClass(sel){
+  const o = sel.selectedOptions[0], f = sel.form;
+  if(o && o.dataset.grade) f.grade_level.value = o.dataset.grade;
+  if(o && o.dataset.slot) f.time_slot.value = o.dataset.slot;
+}
+function copyUrl(url, btn){
+  const done = () => { const t = btn.textContent; btn.textContent = "✅ คัดลอกแล้ว"; setTimeout(() => btn.textContent = t, 1500); };
+  if(navigator.clipboard && window.isSecureContext){ navigator.clipboard.writeText(url).then(done, () => fallback()); } else fallback();
+  function fallback(){ const ta = document.createElement("textarea"); ta.value = url; document.body.appendChild(ta); ta.select(); try{ document.execCommand("copy"); done(); }catch(e){ prompt("คัดลอกลิงก์นี้", url); } ta.remove(); }
+}
+</script>
+{% endblock %}

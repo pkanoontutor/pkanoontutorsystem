@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import admission_board
+from . import admission_links
 from . import replays
 from . import home_budget
 from . import official_docs
@@ -74,6 +75,7 @@ urlpatterns = [
 
     # Admission / Trial Booking
     path("admission/", views.admission_inquiry, name="admission_inquiry"),
+    path("admission-links/", admission_links.links_page, name="admission_links"),
     path("admission/thank-you/<int:pk>/", views.admission_thank_you, name="admission_thank_you"),
     path("admission-report/", views.admission_report, name="admission_report"),
     path("admission-report/update/", views.admission_report_update, name="admission_report_update"),

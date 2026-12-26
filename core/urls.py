@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import admission_board
 from . import replays
 from . import home_budget
 from . import official_docs
@@ -40,6 +41,7 @@ urlpatterns = [
     path("pkanoon-admin-tool/low-stock-sheets/update-link/", views.admin_tool_update_sheet_link, name="admin_tool_update_sheet_link"),
     path("pkanoon-admin-tool/low-stock-sheets/print/", views.admin_tool_create_print_order, name="admin_tool_create_print_order"),
     path("pkanoon-admin-tool/admission-history/", views.admission_history, name="admission_history"),
+    path("pkanoon-admin-tool/classes/save/", admission_board.class_save, name="admin_tool_class_save"),
     path("pkanoon-admin-tool/money/add/", views.admin_tool_money_add, name="admin_tool_money_add"),
     path("pkanoon-admin-tool/money/delete/", views.admin_tool_money_delete, name="admin_tool_money_delete"),
     path("learning-record/", views.learning_record, name="learning_record"),

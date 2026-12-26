@@ -692,6 +692,17 @@
     .so-item form{margin-left:auto;}
     .so-item button{border:1px solid #cbd5e1;background:#fff;border-radius:999px;padding:2px 10px;font:inherit;font-size:11.5px;font-weight:700;cursor:pointer;}
     .so-risk td{font-size:12.5px;}
+    .so-edit{border:1px solid #cbd5e1;background:#fff;border-radius:8px;padding:1px 7px;font-size:11.5px;cursor:pointer;margin-left:4px;}
+    .so-msg{padding:8px 12px;border-radius:10px;margin-bottom:8px;font-size:13px;font-weight:700;background:#ecfdf5;color:#065f46;}
+    .so-msg.error{background:#fee2e2;color:#991b1b;}
+    .cm-bg{position:fixed;inset:0;background:rgba(15,23,42,.45);display:none;align-items:center;justify-content:center;z-index:1000;padding:16px;}
+    .cm-bg.open{display:flex;}
+    .cm-box{background:#fff;border-radius:16px;padding:18px;width:min(420px,100%);display:grid;gap:10px;font-size:13px;}
+    .cm-box label{display:grid;gap:4px;font-weight:700;}
+    .cm-box input,.cm-box select{border:1px solid #cbd5e1;border-radius:10px;padding:8px 10px;font:inherit;}
+    .cm-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+    .cm-actions{display:flex;gap:8px;justify-content:flex-end;}
+    .cm-actions button{border:0;border-radius:10px;padding:8px 14px;font:inherit;font-weight:800;cursor:pointer;}
   </style>
   <details class="rt-details" id="seatOverview">
     <summary class="rt-summary">
@@ -704,13 +715,17 @@
       <span class="rt-summary-hint">จองเรียนเลยวันนัดแล้วปิดเอง · รอคิวค้างจนกดปิด — กดเพื่อซ่อน/แสดง</span>
     </summary>
     <div class="rt-body">
+      {% for m in messages %}<div class="so-msg {{ m.tags }}">{{ m }}</div>{% endfor %}
+      {% if can_edit %}<div style="text-align:right;margin-bottom:6px;"><button type="button" class="so-edit" onclick="openClassModal(null)">➕ เพิ่มห้องใหม่</button></div>{% endif %}
       <div style="overflow-x:auto;">
       <table class="so-table">
         <thead><tr><th>ห้อง</th><th class="so-num">ที่นั่ง</th><th class="so-num">เรียนอยู่</th><th class="so-num">ว่าง</th><th class="so-num">ว่างหลังหักจอง</th><th>จองเรียน</th><th>รอคิว</th></tr></thead>
         <tbody>
         {% for r in seat_overview.rows %}
           <tr>
-            <td><b>{{ r.name }}</b><br><small style="color:var(--ink-faint,#64748b);">{{ r.slot }}</small></td>
+            <td><b>{{ r.name }}</b>{% if can_edit %}<button type="button" class="so-edit" title="แก้ไขรายละเอียดห้อง"
+                data-id="{{ r.id }}" data-name="{{ r.name }}" data-slot="{{ r.time_slot }}" data-seats="{{ r.seats }}" data-price="{{ r.price }}" data-hours="{{ r.hours }}"
+                onclick="openClassModal(this)">✏️</button>{% endif %}<br><small style="color:var(--ink-faint,#64748b);">{{ r.slot }}</small></td>
             <td class="so-num">{{ r.seats }}</td>
             <td class="so-num">{{ r.enrolled }}</td>
             <td class="so-num {% if not r.free %}so-free0{% endif %}">{{ r.free }}</td>
@@ -735,6 +750,43 @@
       {% else %}<div class="rt-empty-mini">ไม่มีนักเรียนที่เข้าเกณฑ์</div>{% endif %}
     </div>
   </details>
+  {% if can_edit %}
+  <div class="cm-bg" id="cmBg" onclick="if(event.target===this)this.classList.remove('open')">
+    <form class="cm-box" method="post" action="{% url 'core:admin_tool_class_save' %}">
+      {% csrf_token %}
+      <div style="font-size:16px;font-weight:900;" id="cmTitle">✏️ แก้ไขห้อง</div>
+      <input type="hidden" name="id" id="cmId">
+      <label>ชื่อห้อง<input name="name" id="cmName" maxlength="100" required></label>
+      <label>รอบเวลา<select name="time_slot" id="cmSlot">{% for v, l in class_slot_choices %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select></label>
+      <div class="cm-row">
+        <label>ที่นั่งรวม<input type="number" name="total_seats" id="cmSeats" min="0" max="1000" required></label>
+        <label>ชั่วโมงต่อครั้ง<input type="number" name="hours_per_session" id="cmHours" min="0.25" max="99" step="0.25" required></label>
+      </div>
+      <label>ราคาคอร์ส (เต็ม)<input type="number" name="course_price" id="cmPrice" min="0" step="0.01"></label>
+      <label style="display:flex;align-items:center;gap:8px;" id="cmActiveWrap"><input type="checkbox" name="is_active" id="cmActive" checked> เปิดใช้งานห้องนี้ (เอาออกเพื่อปิดห้อง ข้อมูลเดิมไม่หาย)</label>
+      <div class="cm-actions">
+        <button type="button" style="background:#e2e8f0;" onclick="document.getElementById('cmBg').classList.remove('open')">ยกเลิก</button>
+        <button type="submit" style="background:#4f46e5;color:#fff;">บันทึก</button>
+      </div>
+    </form>
+  </div>
+  <script>
+  function openClassModal(btn){
+    const d = btn ? btn.dataset : {id:"", name:"", slot:"{{ class_slot_choices.0.0 }}", seats:"0", price:"0", hours:"3"};
+    document.getElementById("cmTitle").textContent = btn ? "✏️ แก้ไขห้อง " + d.name : "➕ เพิ่มห้องใหม่";
+    document.getElementById("cmId").value = d.id;
+    document.getElementById("cmName").value = d.name;
+    document.getElementById("cmSlot").value = d.slot;
+    document.getElementById("cmSeats").value = d.seats;
+    document.getElementById("cmPrice").value = d.price;
+    document.getElementById("cmHours").value = d.hours;
+    document.getElementById("cmActive").checked = true;
+    document.getElementById("cmActiveWrap").style.display = btn ? "flex" : "none";
+    document.getElementById("cmBg").classList.add("open");
+  }
+  {% if messages %}document.getElementById("seatOverview").open = true;{% endif %}
+  </script>
+  {% endif %}
 
   <details class="rt-details">
     <summary class="rt-summary">

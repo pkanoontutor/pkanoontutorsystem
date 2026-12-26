@@ -446,6 +446,9 @@ def dashboard(request: HttpRequest) -> HttpResponse:
     - ตัดส่วน Sheet ออกทั้งหมดแล้ว
     """
     selected_date = _parse_date(request.GET.get("date"))
+    from . import admission_board
+    admission_board.auto_close_past()
+    admission_bookings = admission_board.bookings_by_class()
 
     classes = TutoringClass.objects.filter(is_active=True).order_by("name").all()
 
@@ -521,10 +524,13 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         seats_in_progress = enrollment_count
         seats_available = max(seats_total - seats_in_progress, 0)
 
+        cls_bookings = admission_bookings.get(cls.id, [])
         seats_summary_by_class_id[cls.id] = {
             "seats_total": seats_total,
             "seats_in_progress": seats_in_progress,
             "seats_available": seats_available,
+            "booked": sum(1 for b in cls_bookings if b["kind"] == "booked"),
+            "queue": sum(1 for b in cls_bookings if b["kind"] == "queue"),
         }
 
         global_present += present
@@ -606,6 +612,11 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         "att_map": att_map,
         "moved_map": moved_map,
         "visitors_by_class": dict(visitors_by_class),
+        "admission_bookings": admission_bookings,
+        "booking_totals": {
+            "booked": sum(1 for v in admission_bookings.values() for b in v if b["kind"] == "booked"),
+            "queue": sum(1 for v in admission_bookings.values() for b in v if b["kind"] == "queue"),
+        },
         "replay_lessons": ReplayLesson.objects.order_by("-is_active", "-created_at")[:60],
         "summary_by_class_id": summary_by_class_id,
         "seats_summary_by_class_id": seats_summary_by_class_id,
@@ -5450,6 +5461,8 @@ def _guess_class_for_inquiry(inquiry: AdmissionInquiry, classes=None):
 
 
 def admission_report(request: HttpRequest) -> HttpResponse:
+    from . import admission_board
+    admission_board.auto_close_past()
     qs = AdmissionInquiry.objects.select_related("target_class").all()
 
     q = (request.GET.get("q") or "").strip()
@@ -9081,7 +9094,11 @@ def pkanoon_admin_tool(request: HttpRequest) -> HttpResponse:
     _seed_admin_tool_cards()
     cards = [c.as_dict() for c in AdminToolCard.objects.all()]
     can_edit = bool(request.user.is_authenticated and request.user.is_staff)
+    from . import admission_board
+    admission_board.auto_close_past()
     return render(request, "core/pkanoon_admin_tool.html", {
+        "seat_overview": admission_board.class_seat_overview(),
+        "at_risk": admission_board.at_risk_students(),
         "cards_json": json.dumps(cards, ensure_ascii=False),
         "can_edit": can_edit,
         "upcoming_admissions": _upcoming_weekend_admissions(),

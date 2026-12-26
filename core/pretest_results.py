@@ -190,6 +190,8 @@ def results_page(request: HttpRequest) -> HttpResponse:
         "grades": sorted({x["grade"] for x in rows if x["grade"]}),
         "subjects_json": json.dumps([(k, label) for k, label, _w in SUBJECTS], ensure_ascii=False),
         "groups": _by_class(results, classes),
+        "full_json": json.dumps(FULL),
+        "subject_list": [(k, label) for k, label, _w in SUBJECTS],
         "student_options": [{"id": s.id, "label": _student_label(s)} for s in Student.objects.order_by("-is_active", "nickname")],
     })
 
@@ -213,6 +215,55 @@ def results_upload(request: HttpRequest) -> JsonResponse:
     return JsonResponse({"ok": True, "done": done, "failed": failed})
 
 
+FULL = {"math": 20, "eng": 25, "sci": 25, "thai": 25, "soc": 25}  # SSP Pre-Entrance M.1
+
+
+def _num(v, kind=float):
+    v = str(v if v is not None else "").strip().replace(",", "")
+    if not v:
+        return None
+    x = kind(float(v))
+    if x < 0:
+        raise ValueError
+    return x
+
+
+def save_manual(v: dict) -> PretestResult:
+    """Scores typed in by hand for one student (from the per-class popup)."""
+    student = Student.objects.get(id=int(v["student"]))
+    r = PretestResult.objects.filter(id=v["id"]).first() if v.get("id") else None
+    r = r or PretestResult.objects.filter(student=student).order_by("-updated_at").first()
+    seat = str(v.get("seat") or "").strip()[:20] or (r.seat_no if r else f"M{student.id}")
+    clash = PretestResult.objects.filter(seat_no=seat).exclude(id=r.id if r else None).first()
+    if clash:
+        raise ValueError(f"เลขที่นั่ง {seat} เป็นของ {clash.first_name} {clash.last_name} แล้ว")
+    r = r or PretestResult()
+    subjects = dict(r.subjects or {})
+    for k, _l, _w in SUBJECTS:
+        score = _num(v.get(k))
+        if score is None:
+            subjects.pop(k, None)
+        else:
+            if score > FULL[k]:
+                raise ValueError(f"คะแนน{_l}เกิน {FULL[k]}")
+            subjects[k] = {**subjects.get(k, {}), "score": score, "full": FULL[k]}
+    total = _num(v.get("total"))
+    if total is None:
+        if not subjects:
+            raise ValueError("กรอกคะแนนรวมหรือคะแนนรายวิชาอย่างน้อย 1 ช่อง")
+        total = sum(x["score"] for x in subjects.values())
+    first, last = split_name(student.full_name)
+    r.seat_no, r.student, r.manual_link = seat, student, True
+    r.first_name, r.last_name = r.first_name or first[:150], r.last_name or last[:150]
+    r.grade = str(v.get("grade") or "").strip()[:10] or r.grade
+    r.total, r.total_full, r.subjects = total, sum(FULL.values()), subjects
+    r.t_score = _num(v.get("t"))
+    r.rank_grade, r.grade_count = _num(v.get("rank_grade"), int), _num(v.get("grade_count"), int)
+    r.rank_all, r.all_count = _num(v.get("rank_all"), int), _num(v.get("all_count"), int)
+    r.save()
+    return r
+
+
 @login_required
 @require_POST
 def results_api(request: HttpRequest) -> JsonResponse:
@@ -220,6 +271,14 @@ def results_api(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"ok": False, "error": "forbidden"}, status=403)
     try:
         p = json.loads(request.body or b"{}")
+        if p.get("field") == "manual":
+            try:
+                r = save_manual(p.get("value") or {})
+            except Student.DoesNotExist:
+                return JsonResponse({"ok": False, "error": "ไม่พบนักเรียน"}, status=400)
+            except (ValueError, KeyError) as e:
+                return JsonResponse({"ok": False, "error": str(e) if str(e) and not str(e).startswith("could") else "ตัวเลขไม่ถูกต้อง"}, status=400)
+            return JsonResponse({"ok": True, "id": r.id})
         r = PretestResult.objects.get(id=int(p.get("id")))
     except (ValueError, TypeError, PretestResult.DoesNotExist):
         return JsonResponse({"ok": False, "error": "ไม่พบรายการ"}, status=404)

@@ -30,6 +30,15 @@
   .room table{width:100%;border-collapse:collapse;font-size:13px;}
   .room td{padding:5px 10px;border-top:1px solid #f1f5f9;} .room td.num{text-align:right;font-weight:800;}
   .room tr.miss td{color:#b91c1c;background:#fff7f7;}
+  .room tr[data-student]{cursor:pointer;} .room tr[data-student]:hover td{background:#f5f3ff;}
+  .room td.act{width:1%;white-space:nowrap;color:#7c3aed;font-weight:900;}
+  .mbg{position:fixed;inset:0;background:rgba(15,23,42,.5);display:none;align-items:center;justify-content:center;z-index:80;padding:12px;}
+  .mbg.show{display:flex;}
+  .mbox{background:#fff;border-radius:18px;padding:18px;width:100%;max-width:520px;max-height:92vh;overflow:auto;display:grid;gap:10px;}
+  .mbox h3{margin:0;font-size:18px;} .mgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;}
+  .mgrid label{display:grid;gap:3px;font-size:12.5px;font-weight:800;color:#334155;}
+  .mgrid input{border:1px solid #cbd5e1;border-radius:9px;padding:8px 9px;font:inherit;font-weight:700;}
+  .mgrid .sep{grid-column:1/-1;font-size:12px;font-weight:900;color:#6d28d9;border-top:1px solid #ede9fe;padding-top:8px;margin-top:2px;}
   [hidden]{display:none !important;}
 </style>
 {% endblock %}
@@ -78,14 +87,14 @@
   </section>
 
   <section id="tab-rooms" hidden>
-    <div class="pr-panel hint" style="margin-bottom:12px;">แสดงนักเรียนทุกคนที่เรียนอยู่ในแต่ละคลาส (คลาส ป.4–ป.6 และคลาสที่มีคนมีผลสอบ) · <b style="color:#b91c1c;">แถวแดง = ยังไม่มีผลสอบในระบบ</b> · ถ้ามีผลแล้วแต่ยังแดง ให้ไปผูกชื่อในแท็บตารางคะแนน</div>
+    <div class="pr-panel hint" style="margin-bottom:12px;">แสดงนักเรียนทุกคนที่เรียนอยู่ในแต่ละคลาส (คลาส ป.4–ป.6 และคลาสที่มีคนมีผลสอบ) · <b style="color:#b91c1c;">แถวแดง = ยังไม่มีผลสอบในระบบ</b> · <b>กดที่ชื่อเพื่อกรอก/แก้คะแนนเอง</b> · ถ้ามีผลแล้วแต่ยังแดง ให้ไปผูกชื่อในแท็บตารางคะแนน</div>
     <div class="rooms">
       {% for g in groups %}
       <div class="room">
         <h3>{{ g.name }} <small {% if g.missing %}class="bad"{% endif %}>มีผล {{ g.have }}/{{ g.have|add:g.missing }}{% if g.missing %} · ขาด {{ g.missing }}{% endif %}</small></h3>
         <table>
           {% for x in g.rows %}
-          <tr {% if not x.result %}class="miss"{% endif %}>
+          <tr {% if not x.result %}class="miss"{% endif %} data-student="{{ x.student.id }}" data-name="{{ x.student.nickname|default:'' }} {{ x.student.full_name|default:'' }}" data-grade="{{ g.grade }}"{% if x.result %} data-result="{{ x.result.id }}"{% endif %}>
             <td>{{ x.student.nickname|default:"-" }}</td>
             <td>{{ x.student.full_name|default:"" }}</td>
             {% if x.result %}
@@ -94,6 +103,7 @@
             {% else %}
               <td class="num" colspan="2">ยังไม่มีผล</td>
             {% endif %}
+            <td class="act">{% if x.result %}✏️{% else %}＋ กรอก{% endif %}</td>
           </tr>
           {% endfor %}
         </table>
@@ -103,6 +113,31 @@
       {% endfor %}
     </div>
   </section>
+</div>
+
+<div class="mbg" id="mBg">
+  <form class="mbox" id="mForm" autocomplete="off">
+    <h3>✍️ กรอกคะแนนสอบ — <span id="mName"></span></h3>
+    <div class="hint">เว้นคะแนนรวมไว้ได้ ระบบจะรวมจากคะแนนรายวิชาให้ · ช่องลำดับและคะแนน T ไม่บังคับ</div>
+    <div class="mgrid">
+      <label>เลขที่นั่งสอบ (ถ้ามี)<input name="seat" maxlength="20"></label>
+      <label>ชั้น<input name="grade" maxlength="10" placeholder="ป.6"></label>
+      <div class="sep">คะแนนรายวิชา</div>
+      {% for k, label in subject_list %}<label>{{ label }} <span class="hint" data-full="{{ k }}"></span><input name="{{ k }}" type="number" step="0.5" min="0" inputmode="decimal"></label>{% endfor %}
+      <label>คะแนนรวม /120<input name="total" type="number" step="0.5" min="0" max="120" placeholder="รวมให้อัตโนมัติ"></label>
+      <div class="sep">ลำดับ (ไม่บังคับ)</div>
+      <label>ลำดับในชั้น<input name="rank_grade" type="number" min="1"></label>
+      <label>จากทั้งหมดในชั้น<input name="grade_count" type="number" min="1"></label>
+      <label>ลำดับรวมทุกชั้น<input name="rank_all" type="number" min="1"></label>
+      <label>จากทั้งหมด<input name="all_count" type="number" min="1"></label>
+      <label>คะแนน T รวม<input name="t" type="number" step="0.001"></label>
+    </div>
+    <div class="hint" id="mErr" style="color:#b91c1c;"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button type="button" class="pr-btn" id="mCancel">ยกเลิก</button>
+      <button type="submit" class="pr-btn violet">💾 บันทึก</button>
+    </div>
+  </form>
 </div>
 
 <form id="exportForm" method="post" action="{% url 'core:pretest_results_export' %}" hidden>{% csrf_token %}<input name="ids"><input name="name"></form>
@@ -201,6 +236,44 @@
     const id=e.target.dataset.unlink; if(!id) return;
     if(confirm("ยกเลิกการผูกนักเรียนของผลสอบนี้ แล้วเลือกใหม่?") && await api(+id,"student",null)) location.reload();
   });
+
+  // ---- per-class popup: type one child's scores ----
+  const FULL={{ full_json|safe }}, mBg=document.getElementById("mBg"), mForm=document.getElementById("mForm");
+  document.querySelectorAll("[data-full]").forEach(s=>s.textContent="/"+FULL[s.dataset.full]);
+  let editing=null;
+  document.querySelector(".rooms").addEventListener("click",e=>{
+    const tr=e.target.closest("tr[data-student]"); if(!tr) return;
+    const r=rows.find(x=>String(x.id)===tr.dataset.result);
+    editing={student:+tr.dataset.student,id:r?r.id:null};
+    document.getElementById("mName").textContent=tr.dataset.name.trim();
+    mForm.reset(); document.getElementById("mErr").textContent="";
+    // total only when it was typed (differs from the subjects' sum), so a
+    // changed subject score re-adds instead of keeping a stale total
+    const sum=r?SUBJ.reduce((a,s)=>a+(r[s[0]]||0),0):0;
+    const v={seat:r?(String(r.seat).startsWith("M")?"":r.seat):"",grade:r?r.grade:tr.dataset.grade,total:r&&Math.abs(r.total-sum)>1e-9?r.total:"",
+      t:r?r.t:"",rank_grade:r?r.rank_grade:"",grade_count:r?r.grade_count:"",rank_all:r?r.rank_all:"",all_count:r?r.all_count:""};
+    SUBJ.forEach(s=>v[s[0]]=r?r[s[0]]:"");
+    Object.entries(v).forEach(([k,x])=>{ if(mForm.elements[k]) mForm.elements[k].value=x??""; });
+    mBg.classList.add("show"); mForm.elements[SUBJ[0][0]].focus();
+  });
+  const closeM=()=>mBg.classList.remove("show");
+  document.getElementById("mCancel").addEventListener("click",closeM);
+  mBg.addEventListener("click",e=>{ if(e.target===mBg) closeM(); });
+  document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeM(); });
+  mForm.addEventListener("input",()=>{
+    const t=mForm.elements.total; let s=0,n=0;
+    SUBJ.forEach(x=>{ const v=mForm.elements[x[0]].value; if(v!==""){ s+=+v; n++; } });
+    t.placeholder=n?"รวม = "+s:"รวมให้อัตโนมัติ";
+  });
+  mForm.addEventListener("submit",async e=>{
+    e.preventDefault();
+    const value={...editing}; [...mForm.elements].forEach(el=>{ if(el.name) value[el.name]=el.value; });
+    const r=await fetch("{% url 'core:pretest_results_api' %}",{method:"POST",headers:{"Content-Type":"application/json","X-CSRFToken":CSRF},body:JSON.stringify({field:"manual",value})});
+    const j=await r.json().catch(()=>({ok:false,error:"ระบบตอบกลับผิดพลาด"}));
+    if(!j.ok){ document.getElementById("mErr").textContent="⚠ "+(j.error||"บันทึกไม่สำเร็จ"); return; }
+    sessionStorage.setItem("prTab","rooms"); location.reload();
+  });
+  if(sessionStorage.getItem("prTab")==="rooms"){ sessionStorage.removeItem("prTab"); document.querySelector('[data-tab="rooms"]').click(); }
 
   // Upload in batches: many PDFs in one request would hit the server's file-count limit.
   document.getElementById("upBtn").addEventListener("click",async()=>{

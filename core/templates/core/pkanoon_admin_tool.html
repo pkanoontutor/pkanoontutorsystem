@@ -716,7 +716,7 @@
     </summary>
     <div class="rt-body">
       {% for m in messages %}<div class="so-msg {{ m.tags }}">{{ m }}</div>{% endfor %}
-      {% if can_edit %}<div style="text-align:right;margin-bottom:6px;"><button type="button" class="so-edit" onclick="openClassModal(null)">➕ เพิ่มห้องใหม่</button></div>{% endif %}
+      {% if can_edit %}<div style="text-align:right;margin-bottom:6px;"><button type="button" class="so-edit" onclick="openClassModal(null)">➕ เพิ่มห้องใหม่</button> <a class="so-edit" style="text-decoration:none;color:inherit;" href="{% url 'core:admission_links' %}">🔗 ลิงก์ฟอร์มแยกห้อง</a></div>{% endif %}
       <div style="overflow-x:auto;">
       <table class="so-table">
         <thead><tr><th>ห้อง</th><th class="so-num">ที่นั่ง</th><th class="so-num">เรียนอยู่</th><th class="so-num">ว่าง</th><th class="so-num">ว่างหลังหักจอง</th><th>จองเรียน</th><th>รอคิว</th></tr></thead>

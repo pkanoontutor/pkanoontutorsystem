@@ -4284,3 +4284,23 @@ class SeatBooking(models.Model):
 
     def __str__(self) -> str:
         return f"{self.course} | {self.name}"
+
+
+class AdmissionLink(models.Model):
+    """A sign-up link that fixes grade, time slot (and optionally the request
+    type) for parents and books whoever signs up into one class."""
+    code = models.CharField("รหัสลิงก์", max_length=20, unique=True)
+    label = models.CharField("ชื่อเรียก", max_length=200, blank=True)
+    tutoring_class = models.ForeignKey(TutoringClass, on_delete=models.CASCADE, related_name="admission_links", verbose_name="ห้อง")
+    grade_level = models.CharField("ระดับชั้น", max_length=20, choices=AdmissionInquiry.GradeLevel.choices)
+    time_slot = models.CharField("รอบเวลา", max_length=20, choices=AdmissionInquiry.PreferredTimeSlot.choices)
+    request_type = models.CharField("ประเภท (ว่าง = ให้ผู้ปกครองเลือก)", max_length=20, blank=True,
+                                    choices=AdmissionInquiry.RequestType.choices)
+    is_active = models.BooleanField("เปิดใช้", default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("-is_active", "tutoring_class__name", "-created_at")
+
+    def __str__(self) -> str:
+        return f"{self.label or self.tutoring_class} ({self.code})"

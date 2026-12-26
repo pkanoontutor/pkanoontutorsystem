@@ -217,6 +217,8 @@
           <div class="non-field">{{ form.non_field_errors }}</div>
         {% endif %}
 
+        {% if link %}<input type="hidden" name="link" value="{{ link.code }}">
+        <div style="background:#eef2ff;color:#3730a3;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-weight:700;font-size:14px;">📌 ลิงก์นี้สำหรับ {{ link.get_grade_level_display }} · {{ link.get_time_slot_display }}{% if link.request_type %} · {{ link.get_request_type_display }}{% endif %} (ล็อกไว้ แก้ไม่ได้)</div>{% endif %}
         <div class="form-grid">
           <div class="field full">
             <label>ต้องการลงทะเบียนแบบใด</label>

@@ -5387,17 +5387,27 @@ class AdmissionInquiryForm(forms.ModelForm):
 
 
 def admission_inquiry(request: HttpRequest) -> HttpResponse:
+    from . import admission_links
+    link = admission_links.active_link(request.GET.get("link") or request.POST.get("link"))
     if request.method == "POST":
         form = AdmissionInquiryForm(request.POST)
+        if link:
+            admission_links.apply_to_form(form, link)
         if form.is_valid():
-            inquiry = form.save()
+            inquiry = form.save(commit=False)
+            if link:  # booked straight into the link's class
+                inquiry.target_class = link.tutoring_class
+            inquiry.save()
             return redirect("core:admission_thank_you", pk=inquiry.pk)
     else:
         form = AdmissionInquiryForm()
+        if link:
+            admission_links.apply_to_form(form, link)
 
     return render(request, "core/admission_inquiry.html", {
         "form": form,
         "school_options": _school_options(),
+        "link": link,
     })
 
 

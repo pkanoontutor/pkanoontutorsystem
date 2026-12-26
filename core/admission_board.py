@@ -121,3 +121,40 @@ def class_seat_overview() -> dict:
         "queue_total": sum(len(r["queue"]) for r in rows) + len(unassigned),
         "free_total": sum(r["free"] for r in rows),
     }
+
+
+def class_save(request):
+    """Edit (or add) a class from the admin tool's seat overview."""
+    from django.contrib import messages
+    from django.http import HttpResponseForbidden
+    from django.shortcuts import redirect
+    if request.method != "POST" or not (request.user.is_authenticated and request.user.is_staff):
+        return HttpResponseForbidden("staff only")
+    back = redirect("/pkanoon-admin-tool/#seatOverview")
+    raw = (request.POST.get("id") or "").strip()
+    cls = TutoringClass.objects.filter(pk=int(raw)).first() if raw.isdigit() else TutoringClass()
+    if cls is None:
+        messages.error(request, "ไม่พบห้องนี้")
+        return back
+    name = " ".join((request.POST.get("name") or "").split())[:100]
+    slot = request.POST.get("time_slot") or ""
+    try:
+        seats = int(request.POST.get("total_seats") or 0)
+        price = Decimal(request.POST.get("course_price") or "0")
+        hours = Decimal(request.POST.get("hours_per_session") or "0")
+    except Exception:
+        messages.error(request, "ตัวเลขไม่ถูกต้อง")
+        return back
+    if not name or slot not in TutoringClass.TimeSlot.values or not 0 <= seats <= 1000 \
+            or price < 0 or price >= Decimal("100000000") or not Decimal("0") < hours < Decimal("100"):
+        messages.error(request, "กรุณากรอกชื่อห้อง รอบเวลา ที่นั่ง 0–1000 และชั่วโมงต่อครั้งให้ถูกต้อง")
+        return back
+    if TutoringClass.objects.filter(name=name).exclude(pk=cls.pk).exists():
+        messages.error(request, f"มีห้องชื่อ {name} อยู่แล้ว")
+        return back
+    cls.name, cls.time_slot, cls.total_seats = name, slot, seats
+    cls.course_price, cls.hours_per_session = price, hours
+    cls.is_active = bool(request.POST.get("is_active")) if cls.pk else True
+    cls.save()
+    messages.success(request, f"บันทึกห้อง {name} แล้ว" + ("" if cls.is_active else " (ปิดห้องแล้ว ไม่แสดงในรายการ)"))
+    return back

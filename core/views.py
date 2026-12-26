@@ -9098,6 +9098,7 @@ def pkanoon_admin_tool(request: HttpRequest) -> HttpResponse:
     admission_board.auto_close_past()
     return render(request, "core/pkanoon_admin_tool.html", {
         "seat_overview": admission_board.class_seat_overview(),
+        "class_slot_choices": TutoringClass.TimeSlot.choices,
         "at_risk": admission_board.at_risk_students(),
         "cards_json": json.dumps(cards, ensure_ascii=False),
         "can_edit": can_edit,

@@ -464,6 +464,13 @@
   .nr-card .nr-tag{font-size:10px;font-weight:800;}
   .nr-card .nr-return{border:1px solid #94a3b8;background:#fff;border-radius:999px;padding:1px 8px;font-size:10.5px;font-weight:900;cursor:pointer;color:#334155;font-family:inherit;}
   .nr-card:hover{opacity:1;filter:none;}
+  .bk-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:6px 3px;border-radius:11px;border:1.5px dashed #6366f1;background:#eef2ff;color:#3730a3;text-align:center;min-width:0;}
+  .bk-card.queue{border-color:#f59e0b;background:#fffbeb;color:#92400e;}
+  .bk-card .bk-nick{font-weight:900;font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .bk-card .bk-tag{font-size:10px;font-weight:900;border-radius:999px;padding:0 6px;background:#fff;}
+  .bk-card small{font-size:9.5px;font-weight:700;opacity:.8;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .bk-pill{background:#eef2ff;color:#3730a3;}
+  .bk-pill.queue{background:#fffbeb;color:#92400e;}
   .not-renew-btn:hover { background:#fee2e2; border-color:#fecaca; color:#991b1b; }
 
   /* ---- ไม่ต่อคอร์ส confirm popup (page-native, not window.confirm) ---- */
@@ -1000,6 +1007,7 @@
     <details class="card summary-card-collapsible" style="margin-bottom:14px;" open>
       <summary class="summary-toggle">
         <span style="font-weight:900; font-size:15px;">สรุปวันนี้ แยกตามรอบ</span>
+        {% if booking_totals.booked or booking_totals.queue %}<span style="display:inline-flex;gap:6px;margin-left:8px;"><span class="count-pill bk-pill">📝 จองเรียน <b>{{ booking_totals.booked }}</b></span><span class="count-pill bk-pill queue">⏳ รอคิว <b>{{ booking_totals.queue }}</b></span></span>{% endif %}
         <span class="chev">▸</span>
       </summary>
 
@@ -1028,7 +1036,7 @@
                         <span class="count-pill pill-noshow">ขาด <b class="c_no_show">{{ s.no_show|default:0 }}</b></span>
                         <span class="count-pill pill-total">รวม <b class="c_total">{{ s.total|default:0 }}</b></span>
                       </span>
-                      <span class="seat-mini">ที่นั่ง {{ seat.seats_total|default:0 }} / เรียน {{ seat.seats_in_progress|default:0 }} / ว่าง {{ seat.seats_available|default:0 }}</span>
+                      <span class="seat-mini">ที่นั่ง {{ seat.seats_total|default:0 }} / เรียน {{ seat.seats_in_progress|default:0 }} / ว่าง {{ seat.seats_available|default:0 }}{% if seat.booked %} · 📝 จอง {{ seat.booked }}{% endif %}{% if seat.queue %} · ⏳ รอคิว {{ seat.queue }}{% endif %}</span>
                     </a>
                   {% endwith %}
                 {% endfor %}
@@ -1079,6 +1087,8 @@
                 <span class="seat-chip">🪑 ที่นั่งรวม {{ seat.seats_total|default:0 }}</span>
                 <span class="seat-chip">📚 เรียนอยู่ {{ seat.seats_in_progress|default:0 }}</span>
                 <span class="seat-chip">✅ ว่าง {{ seat.seats_available|default:0 }}</span>
+                {% if seat.booked %}<span class="seat-chip bk-pill">📝 จองเรียน {{ seat.booked }}</span>{% endif %}
+                {% if seat.queue %}<span class="seat-chip bk-pill queue">⏳ รอคิว {{ seat.queue }}</span>{% endif %}
                 <span class="seat-chip" style="color:#64748b;">⏱ {{ cls.hours_per_session }} ชม./ครั้ง</span>
               </div>
               <div class="att-line" id="classSummary-{{ cls.id }}">
@@ -1221,6 +1231,13 @@
                   <button type="button" class="nr-return" onclick="return returnEnrollment({{ e.id }}, this);">↩ return</button>
                 </div>
               {% endif %}{% endfor %}
+              {% for b in admission_bookings|get_item:cls.id %}
+                <div class="bk-card {{ b.kind }}" title="{{ b.full_name }} · {{ b.type_label }} · {{ b.grade }} · {{ b.phone }}">
+                  <div class="bk-nick">{{ b.nickname }}</div>
+                  <div class="bk-tag">{% if b.kind == "queue" %}⏳{% else %}📝{% endif %} {{ b.label }}</div>
+                  <small>{{ b.date|date:"d/m" }} · {{ b.grade }}</small>
+                </div>
+              {% endfor %}
             </div>
           </div>
 

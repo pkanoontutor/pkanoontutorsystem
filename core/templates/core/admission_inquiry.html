@@ -228,6 +228,7 @@
               {% endfor %}
             </div>
             {% for error in form.request_type.errors %}<div class="err">{{ error }}</div>{% endfor %}
+            {% if not link %}<div style="margin-top:8px;font-size:14px;">📌 ต้องการ <b>จองที่นั่งล่วงหน้า</b> สำหรับรอบเรียนในอนาคต? <a href="{% url 'core:seat_reserve' %}" style="color:#b45309;font-weight:700;">จองที่นี่</a></div>{% endif %}
           </div>
 
           <div class="field">

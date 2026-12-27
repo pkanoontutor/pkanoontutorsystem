@@ -8,9 +8,11 @@ from django.db import transaction
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .models import Enrollment, SeatBooking, SeatCourse, Student
+from .models import AdmissionInquiry, Enrollment, SeatBooking, SeatCourse, Student, TutoringClass
 
 BOOKED, WAITING, CANCELLED = SeatBooking.Status.BOOKED, SeatBooking.Status.WAITING, SeatBooking.Status.CANCELLED
+ENROLLED = SeatBooking.Status.ENROLLED
+HOLDS_SEAT = (BOOKED, ENROLLED)
 
 
 def _text(request, key, limit):
@@ -23,7 +25,7 @@ def _pk(raw) -> int:
 
 
 def _taken(course) -> int:
-    return course.bookings.filter(status=BOOKED).count()
+    return course.bookings.filter(status__in=HOLDS_SEAT).count()
 
 
 def _summarise(course):
@@ -31,10 +33,13 @@ def _summarise(course):
     course.booked = [b for b in rows if b.status == BOOKED]
     course.waiting = [b for b in rows if b.status == WAITING]
     course.cancelled = [b for b in rows if b.status == CANCELLED]
-    course.left = max(course.seats - len(course.booked), 0)
-    course.over = max(len(course.booked) - course.seats, 0)
+    course.enrolled = [b for b in rows if b.status == ENROLLED]
+    held = len(course.booked) + len(course.enrolled)
+    course.left = max(course.seats - held, 0)
+    course.over = max(held - course.seats, 0)
+    course.online_count = sum(1 for b in rows if b.source == "online" and b.status in (BOOKED, WAITING))
     course.paid = sum(b.is_paid for b in course.booked)
-    course.percent = min(100, round(len(course.booked) * 100 / course.seats)) if course.seats else 100
+    course.percent = min(100, round(held * 100 / course.seats)) if course.seats else 100
     return course
 
 
@@ -48,6 +53,19 @@ def _save_course(request):
     course.title, course.seats = title, seats
     course.schedule = _text(request, "schedule", 200)
     course.note = (request.POST.get("note") or "").strip()[:2000]
+    grade, slot = request.POST.get("grade_level") or "", request.POST.get("time_slot") or ""
+    course.grade_level = grade if grade in AdmissionInquiry.GradeLevel.values else ""
+    course.time_slot = slot if slot in AdmissionInquiry.PreferredTimeSlot.values else ""
+    course.tutoring_class = TutoringClass.objects.filter(pk=_pk(request.POST.get("tutoring_class"))).first()
+    try:
+        from datetime import date
+        course.start_date = date.fromisoformat(request.POST.get("start_date") or "")
+    except ValueError:
+        course.start_date = None
+    course.is_public = bool(request.POST.get("is_public"))
+    if course.is_public and not (course.grade_level and course.time_slot):
+        messages.warning(request, "จะแสดงในหน้าจองออนไลน์ได้ ต้องเลือกระดับชั้นและรอบเวลาด้วย")
+        course.is_public = False
     if course.pk:
         course.is_open = bool(request.POST.get("is_open"))
     course.save()
@@ -92,8 +110,12 @@ def _change(request, course, act):
             return
         b.status = BOOKED
         b.save(update_fields=["status"])
+    elif act == "enrolled":
+        b.status = ENROLLED
+        b.save(update_fields=["status"])
+        messages.success(request, f"{b.name} เข้าเรียนแล้ว (ยังต้องสร้าง Enrollment/ใบเสร็จตามปกติ)")
     elif act == "cancel":
-        was_booked = b.status == BOOKED
+        was_booked = b.status in HOLDS_SEAT
         b.status = CANCELLED
         b.save(update_fields=["status"])
         first = course.bookings.filter(status=WAITING).first()
@@ -147,4 +169,8 @@ def seat_bookings(request: HttpRequest) -> HttpResponse:
         courses = [_summarise(c) for c in SeatCourse.objects.prefetch_related("bookings")]
     return render(request, "core/seat_bookings.html", {
         "courses": courses, "course": course, "students": _student_options() if course else [],
+        "grade_choices": AdmissionInquiry.GradeLevel.choices,
+        "slot_choices": AdmissionInquiry.PreferredTimeSlot.choices,
+        "class_choices": TutoringClass.objects.filter(is_active=True).order_by("time_slot", "name"),
+        "reserve_url": request.build_absolute_uri("/reserve/"),
     })

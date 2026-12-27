@@ -14,7 +14,7 @@ from decimal import Decimal
 
 from django.utils import timezone
 
-from .models import AdmissionInquiry, Attendance, Enrollment, TutoringClass
+from .models import AdmissionInquiry, Attendance, Enrollment, SeatBooking, TutoringClass
 
 QUEUE = AdmissionInquiry.RequestType.QUEUE
 LEAVES = ("excused", "excused_half")
@@ -51,7 +51,24 @@ def bookings_by_class() -> dict[int, list[dict]]:
     for inq in (AdmissionInquiry.objects.filter(is_completed=False, target_class__isnull=False)
                 .order_by("first_lesson_date", "created_at")):
         out[inq.target_class_id].append(_row(inq))
+    # Advance reservations (/reserve/, /seat-bookings/) in courses tied to a class.
+    for b in (SeatBooking.objects.select_related("course")
+              .filter(course__is_open=True, course__tutoring_class__isnull=False,
+                      status__in=(SeatBooking.Status.BOOKED, SeatBooking.Status.WAITING))):
+        out[b.course.tutoring_class_id].append(_seat_row(b))
     return dict(out)
+
+
+def _seat_row(b):
+    waiting = b.status == SeatBooking.Status.WAITING
+    return {
+        "id": b.id, "source": "seat", "course_id": b.course_id,
+        "nickname": b.name, "full_name": b.full_name or b.name,
+        "kind": "queue", "label": "คิวสำรอง" if waiting else "รอคิว",
+        "type_label": f"จองล่วงหน้า · {b.course.title}" + (" (คิวสำรอง)" if waiting else ""),
+        "grade": b.course.get_grade_level_display() if b.course.grade_level else "",
+        "date": b.course.start_date, "phone": b.phone, "school": b.school,
+    }
 
 
 def _enrolled_counts() -> dict[int, int]:

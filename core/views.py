@@ -5393,6 +5393,7 @@ def admission_inquiry(request: HttpRequest) -> HttpResponse:
         form = AdmissionInquiryForm(request.POST)
         if link:
             admission_links.apply_to_form(form, link)
+        admission_links.hide_queue(form, link)
         if form.is_valid():
             inquiry = form.save(commit=False)
             if link:  # booked straight into the link's class
@@ -5403,6 +5404,7 @@ def admission_inquiry(request: HttpRequest) -> HttpResponse:
         form = AdmissionInquiryForm()
         if link:
             admission_links.apply_to_form(form, link)
+        admission_links.hide_queue(form, link)
 
     return render(request, "core/admission_inquiry.html", {
         "form": form,

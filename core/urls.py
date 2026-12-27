@@ -16,6 +16,7 @@ from . import print_supplies
 from . import sheet_edit
 from . import schedule_auto
 from . import seat_bookings
+from . import seat_reserve
 
 app_name = "core"
 
@@ -141,6 +142,7 @@ urlpatterns = [
     path("replay/logout/", replays.replay_logout, name="replay_logout"),
     path("replay/<int:pk>/", replays.replay_confirm, name="replay_confirm"),
     path("replay/<int:pk>/watch/", replays.replay_watch, name="replay_watch"),
+    path("reserve/", seat_reserve.reserve, name="seat_reserve"),
     path("seat-bookings/", seat_bookings.seat_bookings, name="seat_bookings"),
     path("replays/admin/", replays.replay_admin, name="replay_admin"),
     path("pretest-applications/", pretest.pretest_page, name="pretest_applications"),

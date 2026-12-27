@@ -35,6 +35,15 @@ def apply_to_form(form, link: AdmissionLink) -> None:
         form.initial[name] = value
 
 
+def hide_queue(form, link) -> None:
+    """Advance seat reservations moved to their own page (/reserve/); the
+    admission form keeps the option only for a link locked to it."""
+    if link and link.request_type == AdmissionInquiry.RequestType.QUEUE:
+        return
+    field = form.fields["request_type"]
+    field.choices = [c for c in field.choices if c[0] != AdmissionInquiry.RequestType.QUEUE]
+
+
 def _guess_grade(cls) -> str:
     name = (cls.name or "").replace(" ", "").lower()
     for value, label in AdmissionInquiry.GradeLevel.choices:

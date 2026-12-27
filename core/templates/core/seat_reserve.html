@@ -1,0 +1,119 @@
+{% load static %}
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>จองที่นั่งล่วงหน้า | PKanoon Tutor</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *{box-sizing:border-box;}
+    body{margin:0;font-family:"IBM Plex Sans Thai",system-ui,sans-serif;background:#FDCF72;color:#111827;font-size:16px;line-height:1.6;}
+    .wrap{max-width:860px;margin:0 auto;padding:18px;}
+    .logo{text-align:center;margin:10px 0 16px;} .logo img{max-height:150px;}
+    .card{background:#fff;border-radius:28px;padding:26px;box-shadow:0 18px 40px rgba(120,53,15,.15);}
+    h1{margin:0 0 6px;font-size:28px;text-align:center;} .sub{text-align:center;color:#6b7280;margin-bottom:18px;}
+    .step{font-weight:700;margin:18px 0 8px;font-size:17px;}
+    .chips{display:flex;flex-wrap:wrap;gap:8px;}
+    .chip{border:2px solid #fcd34d;background:#fffbeb;border-radius:999px;padding:8px 18px;font:inherit;font-weight:700;cursor:pointer;}
+    .chip.on{background:#f59e0b;border-color:#f59e0b;color:#fff;}
+    .courses{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;}
+    .course{border:2px solid #e5e7eb;border-radius:18px;padding:12px 14px;cursor:pointer;background:#fff;text-align:left;font:inherit;}
+    .course.on{border-color:#f59e0b;background:#fffbeb;box-shadow:0 0 0 3px rgba(245,158,11,.25);}
+    .course b{display:block;font-size:16px;} .course small{display:block;color:#6b7280;}
+    .left{display:inline-block;margin-top:6px;border-radius:999px;padding:1px 10px;font-size:13px;font-weight:700;background:#dcfce7;color:#166534;}
+    .left.full{background:#fee2e2;color:#991b1b;}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+    label{display:grid;gap:4px;font-weight:600;font-size:14px;}
+    input,textarea{border:1px solid #d1d5db;border-radius:14px;padding:11px 13px;font:inherit;width:100%;}
+    .full{grid-column:1/-1;}
+    .btn{display:block;width:100%;margin-top:18px;border:0;border-radius:16px;padding:14px;font:inherit;font-weight:700;font-size:18px;background:#f59e0b;color:#fff;cursor:pointer;}
+    .err{background:#fee2e2;color:#991b1b;border-radius:14px;padding:10px 14px;margin-bottom:12px;font-weight:600;}
+    .ok{text-align:center;} .ok .big{font-size:56px;}
+    .muted{color:#6b7280;font-size:14px;}
+    a{color:#b45309;font-weight:700;}
+    @media(max-width:640px){.grid{grid-template-columns:1fr;} .card{padding:18px;border-radius:22px;}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo"><img src="{% static 'core/logo.png' %}" alt="PKanoon Tutor"></div>
+  <div class="card">
+  {% if done %}
+    <div class="ok">
+      <div class="big">{% if done.waiting %}⏳{% else %}🎉{% endif %}</div>
+      <h1>{% if done.dup %}น้อง{{ done.name }} จองไว้แล้ว{% elif done.waiting %}บันทึกเป็นคิวสำรองแล้ว{% else %}จองที่นั่งเรียบร้อย{% endif %}</h1>
+      <p><b>น้อง{{ done.name }}</b> · {{ done.course.title }}<br>{{ done.course.get_grade_level_display }} · {{ done.course.get_time_slot_display }}{% if done.course.start_date %} · เริ่มประมาณ {{ done.course.start_date|date:"d/m/Y" }}{% endif %}<br>สถานะ: <b>{{ done.status }}</b></p>
+      <p class="muted">{% if done.waiting %}ที่นั่งรอบนี้เต็มแล้ว หากมีที่ว่างทางโรงเรียนจะติดต่อกลับตามลำดับคิว{% else %}ทางโรงเรียนจะติดต่อกลับเพื่อยืนยันก่อนเปิดเรียน{% endif %}<br>กรุณาแคปหน้าจอนี้ส่งที่ <a href="https://lin.ee/Vp91szz">LINE Official</a></p>
+      <p><a href="{% url 'core:seat_reserve' %}">จองให้นักเรียนอีกคน</a></p>
+    </div>
+  {% else %}
+    <h1>📌 จองที่นั่งล่วงหน้า</h1>
+    <div class="sub">สำหรับจองที่นั่งเพื่อเข้าเรียนในรอบถัดไป · ต้องการทดลองเรียนหรือสมัครเรียนตอนนี้ <a href="{% url 'core:admission_inquiry' %}">คลิกที่นี่</a></div>
+    {% for e in errors %}<div class="err">{{ e }}</div>{% endfor %}
+    {% if not courses %}
+      <p class="muted" style="text-align:center;">ขณะนี้ยังไม่มีคอร์สที่เปิดรับจองล่วงหน้า สอบถามได้ที่ <a href="https://lin.ee/Vp91szz">LINE Official</a></p>
+    {% else %}
+    <form method="post" id="rf">{% csrf_token %}
+      <input type="hidden" name="grade" id="grade" value="{{ v.grade }}">
+      <input type="hidden" name="course" id="course" value="{{ v.course }}">
+      <div class="step">1) เลือกระดับชั้น</div>
+      <div class="chips">{% for g, l in grades %}<button type="button" class="chip" data-grade="{{ g }}">{{ l }}</button>{% endfor %}</div>
+      <div id="step2" hidden>
+        <div class="step">2) เลือกรอบเวลา / คอร์สที่สนใจ</div>
+        <div class="courses" id="courses"></div>
+      </div>
+      <div id="step3" hidden>
+        <div class="step">3) ข้อมูลนักเรียน</div>
+        <div class="grid">
+          <label>ชื่อเล่น<input name="nickname" maxlength="100" required value="{{ v.nickname }}" placeholder="เช่น ต้นข้าว"></label>
+          <label>เบอร์ติดต่อผู้ปกครอง<input name="phone" maxlength="50" inputmode="tel" required value="{{ v.phone }}"></label>
+          <label>ชื่อจริง<input name="first_name" maxlength="150" required value="{{ v.first_name }}" placeholder="ไม่ต้องมีคำนำหน้า"></label>
+          <label>นามสกุล<input name="last_name" maxlength="150" value="{{ v.last_name }}"></label>
+          <label class="full">โรงเรียน<input name="school" maxlength="255" value="{{ v.school }}"></label>
+          <label class="full">ข้อความถึงโรงเรียน (ไม่บังคับ)<textarea name="note" rows="2" maxlength="300">{{ v.note }}</textarea></label>
+        </div>
+        <button class="btn" type="submit">ยืนยันการจองที่นั่ง</button>
+      </div>
+    </form>
+    {{ courses|json_script:"courseData" }}
+    <script>
+    (function(){
+      const all = JSON.parse(document.getElementById("courseData").textContent);
+      const $ = id => document.getElementById(id);
+      function pickGrade(g){
+        $("grade").value = g;
+        document.querySelectorAll(".chip").forEach(c => c.classList.toggle("on", c.dataset.grade === g));
+        const box = $("courses"); box.replaceChildren();
+        all.filter(c => c.grade === g).forEach(c => {
+          const b = document.createElement("button"); b.type = "button"; b.className = "course"; b.dataset.id = c.id;
+          const t = document.createElement("b"); t.textContent = c.slot_label;
+          const n = document.createElement("small"); n.textContent = c.title;
+          b.append(t, n);
+          [c.schedule, c.start ? "เริ่มประมาณ " + c.start : "", c.note].filter(Boolean).forEach(x => { const s = document.createElement("small"); s.textContent = x; b.append(s); });
+          const l = document.createElement("span"); l.className = "left" + (c.left ? "" : " full"); l.textContent = c.left ? "เหลือ " + c.left + " ที่" : "เต็ม · ลงคิวสำรองได้";
+          b.append(l);
+          b.onclick = () => pickCourse(String(c.id));
+          box.append(b);
+        });
+        $("step2").hidden = false;
+        if(!all.some(c => String(c.id) === $("course").value && c.grade === g)){ $("course").value = ""; $("step3").hidden = true; }
+      }
+      function pickCourse(id){
+        $("course").value = id;
+        document.querySelectorAll(".course").forEach(c => c.classList.toggle("on", c.dataset.id === id));
+        $("step3").hidden = false;
+      }
+      document.querySelectorAll(".chip").forEach(c => c.onclick = () => pickGrade(c.dataset.grade));
+      if($("grade").value){ pickGrade($("grade").value); if($("course").value) pickCourse($("course").value); }
+      else if(document.querySelectorAll(".chip").length === 1){ pickGrade(document.querySelector(".chip").dataset.grade); }
+    })();
+    </script>
+    {% endif %}
+  {% endif %}
+  </div>
+</div>
+</body>
+</html>

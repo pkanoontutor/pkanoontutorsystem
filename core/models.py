@@ -4249,6 +4249,13 @@ class SeatCourse(models.Model):
     seats = models.PositiveIntegerField("จำนวนที่นั่ง", default=10)
     note = models.TextField("หมายเหตุ", blank=True)
     is_open = models.BooleanField("เปิดรับจอง", default=True)
+    # Online reservation (/reserve/): parents pick a grade, then a course/time.
+    is_public = models.BooleanField("แสดงในหน้าจองออนไลน์", default=False)
+    grade_level = models.CharField("ระดับชั้น", max_length=20, blank=True, choices=AdmissionInquiry.GradeLevel.choices)
+    time_slot = models.CharField("รอบเวลา", max_length=20, blank=True, choices=AdmissionInquiry.PreferredTimeSlot.choices)
+    tutoring_class = models.ForeignKey(TutoringClass, verbose_name="ผูกกับ Class", on_delete=models.SET_NULL,
+                                       null=True, blank=True, related_name="seat_courses")
+    start_date = models.DateField("เริ่มเรียนประมาณ", null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -4264,6 +4271,7 @@ class SeatBooking(models.Model):
     class Status(models.TextChoices):
         BOOKED = "booked", "จองแล้ว"
         WAITING = "waiting", "คิวสำรอง"
+        ENROLLED = "enrolled", "เข้าเรียนแล้ว"
         CANCELLED = "cancelled", "ยกเลิก"
 
     course = models.ForeignKey(SeatCourse, on_delete=models.CASCADE, related_name="bookings")
@@ -4274,6 +4282,9 @@ class SeatBooking(models.Model):
     name = models.CharField("ชื่อ", max_length=200)
     phone = models.CharField("เบอร์ / LINE", max_length=100, blank=True)
     note = models.CharField("หมายเหตุ", max_length=300, blank=True)
+    full_name = models.CharField("ชื่อ-นามสกุล", max_length=300, blank=True)
+    school = models.CharField("โรงเรียน", max_length=255, blank=True)
+    source = models.CharField("ช่องทาง", max_length=10, default="staff")  # staff / online
     status = models.CharField("สถานะ", max_length=10, choices=Status.choices, default=Status.BOOKED)
     is_paid = models.BooleanField("ชำระเงินแล้ว", default=False)
     created_at = models.DateTimeField(default=timezone.now)

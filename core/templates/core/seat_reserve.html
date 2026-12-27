@@ -93,8 +93,6 @@
           const n = document.createElement("small"); n.textContent = c.title;
           b.append(t, n);
           [c.schedule, c.start ? "เริ่มประมาณ " + c.start : "", c.note].filter(Boolean).forEach(x => { const s = document.createElement("small"); s.textContent = x; b.append(s); });
-          const l = document.createElement("span"); l.className = "left" + (c.left ? "" : " full"); l.textContent = c.left ? "เหลือ " + c.left + " ที่" : "เต็ม · ลงคิวสำรองได้";
-          b.append(l);
           b.onclick = () => pickCourse(String(c.id));
           box.append(b);
         });

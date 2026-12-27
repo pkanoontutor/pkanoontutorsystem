@@ -23,12 +23,10 @@ def _clean(request, key, limit):
 def _public_courses():
     rows = []
     for c in SeatCourse.objects.filter(is_open=True, is_public=True).exclude(grade_level="").exclude(time_slot=""):
-        taken = c.bookings.filter(status__in=HOLDS_SEAT).count()
         rows.append({
             "id": c.id, "title": c.title, "grade": c.grade_level, "slot": c.time_slot,
             "slot_label": c.get_time_slot_display(), "schedule": c.schedule, "note": c.note,
             "start": c.start_date.strftime("%d/%m/%Y") if c.start_date else "",
-            "left": max(c.seats - taken, 0),
         })
     order = {v: i for i, v in enumerate(AdmissionInquiry.PreferredTimeSlot.values)}
     rows.sort(key=lambda r: (order.get(r["slot"], 99), r["title"]))
